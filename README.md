@@ -1,5 +1,7 @@
 # EstoquePro — controle de estoque com Excel
 
+**Demo online:** [mathsdlaw-lab.github.io/controle-estoque-demo](https://mathsdlaw-lab.github.io/controle-estoque-demo/) — dados de exemplo carregados no primeiro acesso, sem cadastro.
+
 Aplicativo web de controle de estoque que roda **100% offline**, sem build, sem servidor e sem banco de dados externo. Os dados ficam no `localStorage` do navegador e podem ser exportados para uma planilha `.xlsx` formatada, com **10 gráficos nativos do Excel** editáveis, ou para CSV. Também é possível importar planilhas e CSVs de volta para o app.
 
 ## Recursos
@@ -69,6 +71,14 @@ O arquivo é montado com SheetJS e depois **pós-processado**: o `.xlsx` é desc
 | Instruções | Passo a passo para editar/reimportar | — |
 
 Os gráficos usam referências reais das planilhas, então continuam ligados aos dados após a edição.
+
+## Publicação (GitHub Pages)
+
+O site é publicado direto do branch `main`, sem build:
+
+- Repositório: [github.com/mathsdlaw-lab/controle-estoque-demo](https://github.com/mathsdlaw-lab/controle-estoque-demo)
+- Pages: branch `main`, pasta `/` → [demo online](https://mathsdlaw-lab.github.io/controle-estoque-demo/)
+- Para atualizar: `git push` no `main`; o Pages recompila em cerca de um minuto.
 
 ## Testes
 

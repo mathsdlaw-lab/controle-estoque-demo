@@ -19,7 +19,7 @@ export function criarContexto() {
   };
   const ctx = {
     console: { log: console.log, error: console.error, warn: () => {} }, localStorage, TextDecoder, TextEncoder, Blob, CompressionStream, DecompressionStream, Response,
-    setTimeout, clearTimeout, Date, Math, JSON, Map, Set, Number, String, Object, Array, Intl, isFinite, parseFloat,
+    setTimeout, clearTimeout, Date, Math, JSON, Map, Set, Number, String, Object, Array, Intl, isFinite, parseFloat, atob, btoa,
   };
   ctx.window = ctx;
   ctx.globalThis = ctx;

@@ -6,15 +6,23 @@
   'use strict';
 
   const STORE_KEY = 'estoque-prox.v1';
-  const SCHEMA_VERSION = 2;
+  const SCHEMA_VERSION = 3;
   const MOV = { ENTRADA: 'entrada', SAIDA: 'saida', AJUSTE: 'ajuste' };
   const MOV_LABEL = { entrada: 'Entrada', saida: 'Saída', ajuste: 'Ajuste' };
-  const LIMITES = { sku: 40, nome: 120, categoria: 40, unidade: 6, fornecedor: 60, local: 40, obs: 500, motivo: 120, doc: 40 };
+  const LIMITES = { sku: 40, nome: 120, categoria: 40, unidade: 6, fornecedor: 60, local: 40, obs: 500, motivo: 120, doc: 40, img: 400000 };
+  const RE_IMG = /^data:image\/(?:png|jpe?g|webp);base64,[A-Za-z0-9+/=]+$/i;
 
   /* ---------- utilidades ---------- */
   const pad = (n) => String(n).padStart(2, '0');
   const uid = (prefixo) => (prefixo ? prefixo + '-' : '') + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   const clamp = (v, max) => String(v == null ? '' : v).slice(0, max);
+
+  /** Aceita apenas data URL raster (PNG/JPG/WebP) dentro do limite de armazenamento. */
+  function imagemValida(v) {
+    const s = String(v == null ? '' : v);
+    if (!s || s.length > LIMITES.img || !RE_IMG.test(s)) return '';
+    return s;
+  }
 
   function today(d) {
     const t = d || new Date();
@@ -154,7 +162,7 @@
     for (const p of prods) {
       s.produtos.push({
         id: uid('p'), sku: p[0], nome: p[1], categoria: p[2], unidade: p[3],
-        custo: p[4], preco: p[5], minimo: p[7], fornecedor: p[8], local: '', obs: '',
+        custo: p[4], preco: p[5], minimo: p[7], fornecedor: p[8], local: '', obs: '', img: '',
         codBarras: '', ativo: true, criadoEm: today(),
       });
     }
@@ -227,6 +235,7 @@
         fornecedor: clamp(bruto.fornecedor, LIMITES.fornecedor).trim(),
         local: clamp(bruto.local, LIMITES.local).trim(),
         obs: clamp(bruto.obs, LIMITES.obs).trim(),
+        img: imagemValida(bruto.img),
         codBarras: clamp(bruto.codBarras, 40).trim(),
         ativo: bruto.ativo !== false,
         criadoEm: parseDate(bruto.criadoEm) || today(),

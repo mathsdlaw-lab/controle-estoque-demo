@@ -64,6 +64,24 @@ export const suites = [
       espera.igual(ok.valorCusto, 300, 'valor a custo');
       espera.igual(ok.valorVenda, 600, 'valor a venda');
     });
+    t('aceita foto válida e descarta conteúdo perigoso ou gigante', () => {
+      const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+      const st = E.normalizeState({
+        produtos: [
+          P1('p1', 'Com foto', { img: PNG }),
+          P1('p2', 'Sem foto'),
+          P1('p3', 'Script', { img: 'javascript:alert(1)' }),
+          P1('p4', 'Gigante', { img: PNG + 'A'.repeat(E.LIMITES.img) }),
+        ],
+      });
+      espera.igual(st.produtos[0].img, PNG, 'data URL preservada');
+      espera.igual(st.produtos[1].img, '', 'sem foto vira vazio');
+      espera.igual(st.produtos[2].img, '', 'esquema inválido descartado');
+      espera.igual(st.produtos[3].img, '', 'acima do limite descartado');
+      const ida = JSON.parse(JSON.stringify(st));
+      espera.igual(E.normalizeState(ida).produtos[0].img, PNG, 'foto sobrevive ao round-trip');
+    });
+
     t('catalogo(id, ate) ignora movimentos futuros', () => {
       const st = E.normalizeState({
         produtos: [P1('p1', 'A')],
@@ -205,6 +223,16 @@ export const suites = [
       const prod = res.state.produtos[0];
       espera.igual(prod.local, 'Corredor 3', 'local importado');
       espera.igual(prod.obs, 'Chega na terça', 'observação importada');
+    });
+
+    t('importação preserva a foto já cadastrada', () => {
+      const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+      const st = E.normalizeState({ produtos: [P1('p1', 'Produto Z', { sku: 'Z-9', img: PNG })], movimentacoes: [] });
+      const c = 'SKU;Produto;Custo\nZ-9;Produto Z;15,5';
+      const res = I.apply(st, I.preview(st, I.parse(c, 'z.csv')), { modo: 'merge' });
+      espera.igual(res.state.produtos.length, 1, 'não duplica');
+      espera.igual(res.state.produtos[0].img, PNG, 'foto mantida após importar');
+      espera.igual(res.state.produtos[0].custo, 15.5, 'custo atualizado');
     });
 
     t('apply replace limpa catálogo e histórico', () => {

@@ -98,6 +98,10 @@ export const suitesExcel = [
       espera.ok(/drawing/.test(rels), 'relacionamento do drawing');
       const sheet1 = wb2.files['xl/worksheets/sheet1.xml'];
       espera.ok(sheet1.includes('<drawing'), 'elemento drawing na planilha');
+      const desenho1 = String(wb2.files['xl/drawings/drawing1.xml']);
+      espera.ok(/<c:chart[^>]*r:id="rId\d+"/.test(desenho1), 'gráfico referencia rId simples');
+      espera.ok(!desenho1.includes('rIdrId'), 'sem rId duplicado no drawing');
+      espera.ok(/<xdr:cNvPr id="\d+"/.test(desenho1), 'identificador numérico no drawing');
       const rosca = arquivos.filter((f) => /^xl\/charts\/chart5_2\.xml$/.test(f))[0];
       const xmlRosca = rosca ? String(wb2.files[rosca]) : '';
       espera.ok(xmlRosca.includes('<c:doughnutChart>'), 'rosca usa doughnutChart');
@@ -147,6 +151,53 @@ export const suitesExcel = [
       espera.igual(dash.A4.v, 'PRODUTOS ATIVOS', 'rótulo do KPI');
       espera.igual(dash.A5.v, 20, 'produtos no KPI');
       espera.igual(dash.B5.v, 1164, 'unidades no KPI');
+    });
+
+    t('foto do produto vira imagem nativa e content types completos', async () => {
+      const c5 = carregar(criarContexto(), 'lib/xlsx.full.min.js', 'js/store.js', 'js/excel.js');
+      const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+      const st5 = c5.Estoque.demoState();
+      st5.produtos[0].nome = 'Produto com foto';
+      st5.produtos[0].img = PNG;
+      const wb5 = c5.ExcelExport.buildWorkbook(st5);
+      espera.igual((wb5._images || []).length, 1, 'imagem registrada no workbook');
+      espera.igual(wb5.Sheets.Produtos.P4.v, 'Foto', 'coluna Foto no cabeçalho');
+      const ancora = wb5._images[0];
+      espera.igual(ancora.col, 15, 'imagem ancorada na coluna P');
+      espera.igual(wb5.Sheets.Produtos['B' + (ancora.row + 1)].v, 'Produto com foto', 'imagem ancorada na linha do produto');
+      const ch5 = wb5._charts || [], ft5 = wb5._images || [];
+      await c5.ExcelExport.prepareFiles(wb5);
+      delete wb5._charts; delete wb5._images;
+      c5.ExcelExport.injectCharts(wb5, ch5, ft5);
+      const arquivos = Object.keys(wb5.files);
+      const midias = arquivos.filter((n) => /^xl\/media\/foto\d+\.(png|jpg)$/.test(n));
+      espera.igual(midias.length, 1, 'mídia da foto no pacote');
+      const ehBytes = (x) => Object.prototype.toString.call(x) === '[object Uint8Array]';
+      espera.ok(ehBytes(wb5.files[midias[0]]), 'mídia como bytes');
+      espera.ok(wb5.files[midias[0]].length > 50, 'bytes da imagem preservados');
+      const desenhoFile = arquivos.find((n) => /^xl\/drawings\/drawing\d+\.xml$/.test(n) && String(wb5.files[n]).includes('<xdr:pic>'));
+      const desenho = desenhoFile ? String(wb5.files[desenhoFile]) : '';
+      espera.ok(desenho.includes('<xdr:pic>'), 'elemento pic no drawing de Produtos');
+      espera.ok(desenho.includes('<a:blip r:embed="'), 'blip com relacionamento');
+      espera.ok(desenho.includes('descr="Produto com foto"'), 'texto alternativo com o nome');
+      espera.ok(/r:embed="rId\d+"/.test(desenho), 'relacionamento rId válido');
+      const rels = String(wb5.files['xl/drawings/_rels/' + desenhoFile.split('/').pop() + '.rels'] || '');
+      espera.ok(rels.includes('relationships/image'), 'relacionamento de imagem');
+      espera.ok(rels.includes('../media/foto1.png'), 'relacionamento aponta para a mídia');
+      const ct = String(wb5.files['[Content_Types].xml']);
+      const draws = arquivos.filter((n) => /^xl\/drawings\/drawing\d+\.xml$/.test(n));
+      const charts = arquivos.filter((n) => /^xl\/charts\/chart[^/]+\.xml$/.test(n));
+      espera.igual(draws.length, 5, 'cinco drawings');
+      espera.igual(charts.length, ch5.length, 'um chart por gráfico');
+      draws.concat(charts).forEach((n) => {
+        espera.ok(ct.includes('<Override PartName="/' + n + '"'), 'content type com barra inicial: ' + n);
+      });
+      espera.ok(ct.includes('ContentType="image/png"'), 'default de PNG');
+      const copia = await c5.ExcelExport.unzip(await c5.ExcelExport.zipFiles(wb5.files));
+      const voltou = copia[midias[0]];
+      espera.ok(ehBytes(voltou), 'mídia volta como bytes');
+      espera.igual(voltou.length, wb5.files[midias[0]].length, 'mídia íntegra no zip');
+      espera.igual(voltou[0], 0x89, 'assinatura PNG preservada');
     });
 
     t('zip final é legível e mantém todos os arquivos', async () => {

@@ -169,18 +169,21 @@
   }
 
   function axisXml(id1, id2, kind, o) {
+    // Ordem dos elementos segue o schema CT_CatAx/CT_ValAx do ECMA-376.
     const catAx = '<c:catAx><c:axId val="' + id1 + '"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="' + (kind === 'bar' ? 'l' : 'b') + '"/>' +
       (kind === 'bar' ? '<c:majorGridlines/>' : '') +
-      TXPR +
       '<c:numFmt formatCode="General" sourceLinked="1"/><c:majorTickMark val="out"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/>' +
-      '<c:crossAx val="' + id2 + '"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/>' +
-      (kind === 'line' ? '<c:tickLblSkip val="' + (o.catSkip || 1) + '"/>' : '') + '</c:catAx>';
+      TXPR +
+      '<c:crossAx val="' + id2 + '"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/>' +
+      (kind === 'line' ? '<c:tickLblSkip val="' + (o.catSkip || 1) + '"/>' : '') +
+      '<c:noMultiLvlLbl val="0"/></c:catAx>';
     const valAx = '<c:valAx><c:axId val="' + id2 + '"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="' + (kind === 'bar' ? 'b' : 'l') + '"/>' +
       '<c:majorGridlines><c:spPr><a:ln w="6350"><a:solidFill><a:srgbClr val="E5E7EB"/></a:solidFill></a:ln></c:spPr></c:majorGridlines>' +
       '<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="900" b="0"><a:solidFill><a:srgbClr val="6B7280"/></a:solidFill></a:defRPr></a:pPr><a:r><a:rPr lang="pt-BR" sz="900"/><a:t>' + esc(o.valueTitle || 'Valor') + '</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>' +
       '<c:numFmt formatCode="' + esc(o.numFmt || 'General') + '" sourceLinked="0"/>' +
+      '<c:majorTickMark val="out"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/>' +
       TXPR +
-      '<c:majorTickMark val="out"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:crossAx val="' + id1 + '"/><c:crosses val="autoZero"/><c:crossBetween val="between"/></c:valAx>';
+      '<c:crossAx val="' + id1 + '"/><c:crosses val="autoZero"/><c:crossBetween val="between"/></c:valAx>';
     return { catAx, valAx };
   }
 
@@ -216,16 +219,16 @@
       '</c:chartSpace>';
   }
 
-  function anchorXml(relId, from, wPx, hPx) {
+  function anchorXml(rid, id, from, wPx, hPx) {
     const offX = 8, offY = 8;
     const to = { col: from.col + Math.floor((offX + wPx) / COL_W_PX), row: from.row + Math.floor((offY + hPx) / ROW_H_PX) };
     return '<xdr:twoCellAnchor editAs="oneCell">' +
       '<xdr:from><xdr:col>' + from.col + '</xdr:col><xdr:colOff>' + (offX * 9525) + '</xdr:colOff><xdr:row>' + from.row + '</xdr:row><xdr:rowOff>' + (offY * 9525) + '</xdr:rowOff></xdr:from>' +
       '<xdr:to><xdr:col>' + to.col + '</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>' + to.row + '</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>' +
-      '<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="' + (relId + 1) + '" name="Grafico ' + relId + '"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>' +
+      '<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="' + id + '" name="Grafico ' + id + '"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>' +
       '<xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm>' +
       '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart">' +
-      '<c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rId' + relId + '"/>' +
+      '<c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="' + rid + '"/>' +
       '</a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor>';
   }
 
@@ -437,7 +440,8 @@
     /* ===== PRODUTOS ===== */
     const pb = sheetBuilder('Produtos');
     titleBlock(pb, 'Cadastro de Produtos', 'Uma linha por produto. O saldo e a soma das entradas menos as saidas da aba Movimentacoes. Nao altere a coluna ID.');
-    headerRow(pb, 4, ['SKU', 'Produto', 'Categoria', 'Unidade', 'Custo unit.', 'Preco de venda', 'Estoque atual', 'Estoque minimo', 'Fornecedor', 'Status', 'Valor em custo', 'Valor em venda', 'Ultima mov.', 'Codigo de barras', 'ID']);
+    headerRow(pb, 4, ['SKU', 'Produto', 'Categoria', 'Unidade', 'Custo unit.', 'Preco de venda', 'Estoque atual', 'Estoque minimo', 'Fornecedor', 'Status', 'Valor em custo', 'Valor em venda', 'Ultima mov.', 'Codigo de barras', 'ID', 'Foto']);
+    const imagens = [];
     prods.forEach((p, i) => {
       const rr = 5 + i;
       const zebra = i % 2 ? S({ border: 'hair', fill: 'FAFBFC' }) : S({ border: 'hair' });
@@ -456,6 +460,11 @@
       pb.set('M' + rr, rr, p.ultimaMov, S({ border: 'hair', numFmt: FMT.date, align: 'center' }));
       pb.set('N' + rr, rr, p.codBarras || '', zebra);
       pb.set('O' + rr, rr, p.id, S({ color: 'BBBBBB', size: 8, border: 'hair' }));
+      pb.set('P' + rr, rr, '', S({ border: 'hair' }));
+      if (p.img) {
+        pb.rowHeight(rr, 30);
+        imagens.push({ sheet: 'Produtos', row: rr - 1, col: 15, dataUrl: p.img, nome: p.nome });
+      }
     });
     const pEnd = prods.length + 4;
     const totRow = pEnd + 2;
@@ -466,8 +475,8 @@
     pb.formula('J', totRow, 'COUNTIF(J5:J' + pEnd + ',"Baixo")+COUNTIF(J5:J' + pEnd + ',"Zerado")', S({ bold: true, fill: C.gray, numFmt: FMT.int }));
     pb.formula('K', totRow, 'SUM(K5:K' + pEnd + ')', S({ bold: true, fill: C.gray, numFmt: FMT.money }));
     pb.formula('L', totRow, 'SUM(L5:L' + pEnd + ')', S({ bold: true, fill: C.gray, numFmt: FMT.money }));
-    pb.autofilter('A4:O' + pEnd);
-    pb.widths([12, 36, 16, 9, 13, 15, 13, 13, 18, 11, 14, 15, 12, 18, 14]);
+    pb.autofilter('A4:P' + pEnd);
+    pb.widths([12, 36, 16, 9, 13, 15, 13, 13, 18, 11, 14, 15, 12, 18, 14, 9]);
     const top12 = [...prods].sort((a, b) => b.valorCusto - a.valorCusto).slice(0, 12);
     const gRow = totRow + 4;
     pb.set('A' + gRow, gRow, 'Auxiliar do grafico — nao apague', S({ size: 9, italic: true, color: 'AAAAAA' }));
@@ -660,7 +669,8 @@
       ['3. Estoque atual', 'O saldo = entradas - saidas + ajustes. O Dashboard, os graficos, a Curva ABC e a Sugeccao de reposicao se recalculam ao abrir o arquivo.'],
       ['4. Importar de volta no app', 'Salve como .xlsx e use "Importar Excel" no Controle de Estoque. As abas Produtos e Movimentacoes sao reconhecidas; registros com o mesmo ID sao atualizados sem duplicar.'],
       ['5. Graficos', 'Os graficos sao nativos do Excel (editaveis). Se as series nao aparecerem, clique com o botao direito no grafico > Atualizar dados.'],
-      ['6. Backup', 'Exporte uma copia por semana. O navegador guarda os dados localmente; sem backup, limpar os dados do navegador apaga tudo.'],
+      ['6. Fotos', 'A coluna P da aba Produtos traz a foto do produto como imagem nativa do Excel (nao e formula nem link). As fotos ficam embutidas no arquivo: ele continua funcionando offline e pode ser enviado por e-mail.'],
+      ['7. Backup', 'Exporte uma copia por semana. O navegador guarda os dados localmente; sem backup, limpar os dados do navegador apaga tudo.'],
     ];
     passos.forEach((p, i) => {
       const rr = 4 + i * 3;
@@ -673,6 +683,7 @@
     XLSX.utils.book_append_sheet(wb, ib.done(), 'Instrucoes');
 
     wb._charts = charts;
+    wb._images = imagens;
     return wb;
   }
 
@@ -694,17 +705,66 @@
     return mm ? +mm[1] : idx + 1;
   }
 
-  function injectCharts(wb, charts) {
+  const REL_IMAGE = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/image';
+
+  /** Decodifica data URL raster em bytes para xl/media. */
+  function dataUrlImagem(dataUrl) {
+    const m = /^data:image\/(png|jpe?g);base64,([A-Za-z0-9+/=\s]+)$/i.exec(String(dataUrl || ''));
+    if (!m) return null;
+    const ext = m[1].toLowerCase() === 'png' ? 'png' : 'jpg';
+    try {
+      const b64 = m[2].replace(/\s+/g, '');
+      const bin = typeof atob === 'function' ? atob(b64) : Buffer.from(b64, 'base64').toString('binary');
+      if (!bin.length) return null;
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return { ext, bytes };
+    } catch (e) { return null; }
+  }
+
+  /** Imagem ancorada na celula (twoCellAnchor) com tamanho fixo em EMU. */
+  function picAnchorXml(rid, id, nome, row, col) {
+    const EMU = 9525, PAD = 4, LADO = 32;
+    const off = PAD * EMU, size = LADO * EMU;
+    const descr = esc(String(nome || 'Produto').slice(0, 120));
+    return '<xdr:twoCellAnchor editAs="oneCell">' +
+      '<xdr:from><xdr:col>' + col + '</xdr:col><xdr:colOff>' + off + '</xdr:colOff><xdr:row>' + row + '</xdr:row><xdr:rowOff>' + off + '</xdr:rowOff></xdr:from>' +
+      '<xdr:to><xdr:col>' + col + '</xdr:col><xdr:colOff>' + (off + size) + '</xdr:colOff><xdr:row>' + row + '</xdr:row><xdr:rowOff>' + (off + size) + '</xdr:rowOff></xdr:to>' +
+      '<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="' + id + '" name="Foto ' + id + '" descr="' + descr + '"/>' +
+      '<xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr>' +
+      '<xdr:blipFill><a:blip r:embed="' + rid + '"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>' +
+      '<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + size + '" cy="' + size + '"/></a:xfrm>' +
+      '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:twoCellAnchor>';
+  }
+
+  function injectCharts(wb, charts, images) {
     if (!wb.files && global.XLSX && XLSX.CFB) { var _cfb = XLSX.CFB.read(XLSX.write(wb, { bookType: 'xlsx', type: 'buffer' }), { type: 'buffer' }); wb.files = {}; for (var _i = 1; _i < _cfb.FullPaths.length; ++_i) { var _fp = _cfb.FullPaths[_i]; if (/\/$/.test(_fp)) continue; var _fi = _cfb.FileIndex[_i]; wb.files[_fp.replace(/^Root Entry\//, '')] = _fi && _fi.content ? new TextDecoder('utf-8').decode(_fi.content) : ''; } }
-    if (!charts || !charts.length) return wb;
+    const lista = charts || [];
+    const fotos = (images || []).filter((im) => im && im.dataUrl && im.sheet);
+    if (!lista.length && !fotos.length) return wb;
+
     const bySheet = new Map();
-    charts.forEach((c) => { if (!bySheet.has(c.sheet)) bySheet.set(c.sheet, []); bySheet.get(c.sheet).push(c); });
-    wb.files['[Content_Types].xml'] = wb.files['[Content_Types].xml'].replace('</Types>',
-      '<Override PartName="@@DRAW@@" ContentType="' + CT_DRAW + '"/><Override PartName="@@CHART@@" ContentType="' + CT_CHART + '"/></Types>');
-    let drawingId = 0;
-    for (const [sheetName, list] of bySheet) {
+    const grupo = (nome) => {
+      if (!bySheet.has(nome)) bySheet.set(nome, { charts: [], images: [] });
+      return bySheet.get(nome);
+    };
+    lista.forEach((c) => grupo(c.sheet).charts.push(c));
+    fotos.forEach((im) => grupo(im.sheet).images.push(im));
+
+    let ct = wb.files['[Content_Types].xml'];
+    const defs = [];
+    if (!/Extension="jpg"/i.test(ct)) defs.push('<Default Extension="jpg" ContentType="image/jpeg"/>');
+    if (!/Extension="jpeg"/i.test(ct)) defs.push('<Default Extension="jpeg" ContentType="image/jpeg"/>');
+    if (!/Extension="png"/i.test(ct)) defs.push('<Default Extension="png" ContentType="image/png"/>');
+    const overrides = [];
+    let drawingId = 0, mediaN = 0;
+
+    for (const [sheetName, g] of bySheet) {
       const idx = wb.SheetNames.indexOf(sheetName);
       if (idx < 0) continue;
+      const imagens = g.images.map((im) => ({ im, arq: dataUrlImagem(im.dataUrl) })).filter((x) => x.arq);
+      if (!g.charts.length && !imagens.length) continue;
+
       const num = sheetFileIndex(wb, idx);
       const np = 'xl/worksheets/sheet' + num + '.xml';
       const relsFile = 'xl/worksheets/_rels/sheet' + num + '.xml.rels';
@@ -717,27 +777,40 @@
       rels = rels.replace('</Relationships>', '<Relationship Id="' + drawRel + '" Type="' + REL_DRAWING + '" Target="../drawings/' + drawingFile + '"/></Relationships>');
       wb.files[relsFile] = rels;
       wb.files[np] = wb.files[np].replace('</worksheet>', '<drawing r:id="' + drawRel + '"/></worksheet>');
-      let anchors = '', drawRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">';
-      list.forEach((c, k) => {
-        const rid = 'rId' + (k + 1);
+
+      let anchors = '';
+      let drawRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">';
+      let ridN = 0, picId = 0;
+      g.charts.forEach((c, k) => {
+        ridN++;
+        const rid = 'rId' + ridN;
         const chartFile = 'chart' + drawingId + '_' + (k + 1) + '.xml';
         wb.files['xl/charts/' + chartFile] = chartXml(c.chart);
         drawRels += '<Relationship Id="' + rid + '" Type="' + REL_CHART + '" Target="../charts/' + chartFile + '"/>';
-        anchors += anchorXml(rid, c.from, c.w, c.h);
+        overrides.push('<Override PartName="/xl/charts/' + chartFile + '" ContentType="' + CT_CHART + '"/>');
+        anchors += anchorXml(rid, k + 1, c.from, c.w, c.h);
+      });
+      imagens.forEach(({ im, arq }) => {
+        ridN++;
+        picId++;
+        mediaN++;
+        const media = 'xl/media/foto' + mediaN + '.' + arq.ext;
+        wb.files[media] = arq.bytes;
+        drawRels += '<Relationship Id="rId' + ridN + '" Type="' + REL_IMAGE + '" Target="../media/foto' + mediaN + '.' + arq.ext + '"/>';
+        anchors += picAnchorXml('rId' + ridN, g.charts.length + picId, im.nome, im.row, im.col);
       });
       wb.files['xl/drawings/_rels/' + drawingFile + '.rels'] = drawRels + '</Relationships>';
-      wb.files['xl/drawings/' + drawingFile] = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n<xdr:wsDr xmlns:xdr="' + NS_XDR + '" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">' + anchors + '</xdr:wsDr>';
+      wb.files['xl/drawings/' + drawingFile] = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n<xdr:wsDr xmlns:xdr="' + NS_XDR + '" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' + anchors + '</xdr:wsDr>';
+      overrides.push('<Override PartName="/xl/drawings/' + drawingFile + '" ContentType="' + CT_DRAW + '"/>');
     }
-    // substitui os placeholders do [Content_Types] pelos caminhos reais
-    let ct = wb.files['[Content_Types].xml'];
-    const draws = Object.keys(wb.files).filter((n) => /^xl\/drawings\/drawing\d+\.xml$/.test(n));
-    const chs = Object.keys(wb.files).filter((n) => /^xl\/charts\/chart[\w-]+\.xml$/.test(n));
-    ct = ct.split('@@DRAW@@').join(draws.length ? draws[0] : 'xl/placeholders/none-drawing');
-    ct = ct.split('@@CHART@@').join(chs.length ? chs[0] : 'xl/placeholders/none-chart');
-    wb.files['[Content_Types].xml'] = ct;
+
+    if (defs.length) {
+      const pos = ct.indexOf('>', ct.indexOf('<Types')) + 1;
+      ct = ct.slice(0, pos) + defs.join('') + ct.slice(pos);
+    }
+    wb.files['[Content_Types].xml'] = ct.replace('</Types>', overrides.join('') + '</Types>');
     return wb;
   }
-
 
   function safeName(s) {
     return String(s || 'arquivo').replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, '_').slice(0, 60);
@@ -776,7 +849,8 @@
       const name = dec.decode(buf.subarray(off + 46, off + 46 + nlen));
       const dataOff = lho + 30 + u16(lho + 26) + u16(lho + 28);
       const raw = buf.subarray(dataOff, dataOff + csize);
-      files[name] = dec.decode(method === 8 ? await inflateRaw(raw) : raw);
+      const bytes = method === 8 ? await inflateRaw(raw) : raw;
+      files[name] = /\.(png|jpe?g|gif|webp|bmp)$/i.test(name) ? bytes : dec.decode(bytes);
       off += 46 + nlen + xlen + clen;
     }
     return files;
@@ -847,7 +921,7 @@
   }
 
   async function deflate(str) {
-    const input = new TextEncoder().encode(str);
+    const input = typeof str === 'string' ? new TextEncoder().encode(str) : (str instanceof Uint8Array ? str : new TextEncoder().encode(String(str)));
     if (typeof CompressionStream === 'undefined') return { data: input, method: 0, origin: input };
     const cs = new CompressionStream('deflate-raw');
     const stream = new Blob([input]).stream().pipeThrough(cs);
@@ -883,8 +957,10 @@
     const wb = buildWorkbook(state);
     await prepareFiles(wb);
     const charts = wb._charts || [];
+    const fotos = wb._images || [];
     delete wb._charts;
-    injectCharts(wb, charts);
+    delete wb._images;
+    injectCharts(wb, charts, fotos);
     const bytes = await zipFiles(wb.files);
     const nome = 'Estoque_' + safeName(state.config.empresa || 'empresa') + '_' + E.fileStamp() + '.xlsx';
     downloadBlob(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), nome);

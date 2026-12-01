@@ -217,6 +217,77 @@
   /* ================= painel ================= */
   function plural(n, um, muitos) { return int(n) + ' ' + (Number(n) === 1 ? um : muitos); }
 
+  /* ================= fotos de produto ================= */
+  const IMG_LADO = 480, IMG_MAX_MB = 8;
+
+  function iniciais(nome) {
+    const ignorar = new Set(['de', 'da', 'do', 'das', 'dos', 'e', 'com', 'para', 'por', 'em']);
+    const partes = String(nome || '').replace(/[^\p{L}\p{N}\s]/gu, ' ').trim().split(/\s+/)
+      .filter((x) => x && !ignorar.has(x.toLowerCase()));
+    if (!partes.length) return '?';
+    if (partes.length === 1) return partes[0].slice(0, 2).toUpperCase();
+    return (partes[0][0] + partes[1][0]).toUpperCase();
+  }
+
+  /** Recorta a imagem em quadrado, reduz para 480px e comprime em JPEG. */
+  function arquivoImagem(file) {
+    return new Promise((resolve, reject) => {
+      if (!file) return reject(new Error('Nenhum arquivo selecionado.'));
+      if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return reject(new Error('Use uma imagem JPG, PNG ou WebP.'));
+      if (file.size > IMG_MAX_MB * 1024 * 1024) return reject(new Error('A imagem tem mais de ' + IMG_MAX_MB + ' MB.'));
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        try {
+          const lado = Math.min(img.naturalWidth, img.naturalHeight);
+          const sx = (img.naturalWidth - lado) / 2, sy = (img.naturalHeight - lado) / 2;
+          const c = document.createElement('canvas');
+          c.width = c.height = IMG_LADO;
+          const g = c.getContext('2d');
+          g.fillStyle = '#ffffff';
+          g.fillRect(0, 0, IMG_LADO, IMG_LADO);
+          g.drawImage(img, sx, sy, lado, lado, 0, 0, IMG_LADO, IMG_LADO);
+          resolve(c.toDataURL('image/jpeg', 0.82));
+        } catch (e) { reject(new Error('Não foi possível processar a imagem.')); }
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Arquivo de imagem inválido.')); };
+      img.src = url;
+    });
+  }
+
+  /** Liga o seletor de foto do modal e devolve o data URL atual. */
+  function ligarImagem(caixa, inicial) {
+    let atual = inicial || '';
+    const prev = caixa.querySelector('[data-img-prev]');
+    const file = caixa.querySelector('[data-img-file]');
+    const remover = caixa.querySelector('[data-img-clear]');
+    const zona = caixa.querySelector('[data-img-pick]');
+    const desenhar = () => {
+      prev.innerHTML = atual
+        ? '<img src="' + atual + '" alt="Prévia da foto do produto">'
+        : '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-4.5-4.5L6 21"/></svg>';
+      prev.classList.toggle('has', !!atual);
+      remover.hidden = !atual;
+    };
+    const usar = async (f) => {
+      try { atual = await arquivoImagem(f); desenhar(); }
+      catch (e) { toast('Imagem não adicionada', e.message, 'err'); }
+    };
+    caixa.querySelector('[data-img-choose]').onclick = () => file.click();
+    file.onchange = () => { if (file.files[0]) usar(file.files[0]); file.value = ''; };
+    remover.onclick = () => { atual = ''; desenhar(); };
+    zona.addEventListener('dragover', (e) => { e.preventDefault(); zona.classList.add('over'); });
+    zona.addEventListener('dragleave', () => zona.classList.remove('over'));
+    zona.addEventListener('drop', (e) => { e.preventDefault(); zona.classList.remove('over'); usar(e.dataTransfer.files[0]); });
+    caixa.addEventListener('paste', (e) => {
+      const f = e.clipboardData && [...e.clipboardData.files].find((x) => /^image\//.test(x.type));
+      if (f) { e.preventDefault(); usar(f); }
+    });
+    desenhar();
+    return () => atual;
+  }
+
   function kpiCard(rotulo, valor, sub, extra) {
     return '<div class="kpi"><div class="kpi-top"><span>' + esc(rotulo) + '</span>' + (extra || '') + '</div>' +
       '<strong class="kpi-val">' + valor + '</strong><small class="kpi-sub">' + sub + '</small></div>';
@@ -394,7 +465,10 @@
       lista.map((p) => {
         const st = p.status === 'zerado' ? '<span class="pill red">Zerado</span>' : p.status === 'baixo' ? '<span class="pill amber">Baixo</span>' : '<span class="pill green">OK</span>';
         return '<tr data-row="' + p.id + '">' +
-          '<td><span class="prod-name"><b>' + esc(p.nome) + '</b><small class="sku">' + esc(p.sku || 'sem SKU') + (p.local ? ' · ' + esc(p.local) : '') + '</small></span></td>' +
+          '<td><div class="prod-cell">' + (p.img
+            ? '<span class="prod-thumb"><img src="' + p.img + '" alt="" loading="lazy" decoding="async"></span>'
+            : '<span class="prod-thumb ph" aria-hidden="true">' + esc(iniciais(p.nome)) + '</span>') +
+            '<span class="prod-name"><b>' + esc(p.nome) + '</b><small class="sku">' + esc(p.sku || 'sem SKU') + (p.local ? ' · ' + esc(p.local) : '') + '</small></span></div></td>' +
           '<td class="col-cat">' + esc(p.categoria) + '</td>' +
           '<td class="num strong">' + int(p.saldo) + ' <small class="unit">' + esc(p.unidade) + '</small></td>' +
           '<td class="num col-min">' + int(p.minimo) + '</td>' +
@@ -512,9 +586,19 @@
   }
 
   function formProduto(p) {
-    const prod = p || { sku: '', nome: '', categoria: 'Geral', unidade: 'UN', custo: 0, preco: 0, minimo: 0, fornecedor: '', local: '', obs: '' };
+    const prod = p || { sku: '', nome: '', categoria: 'Geral', unidade: 'UN', custo: 0, preco: 0, minimo: 0, fornecedor: '', local: '', obs: '', img: '' };
     const cats = [...new Set(state.db.produtos.map((x) => x.categoria))].sort((a, b) => a.localeCompare(b));
+    const previa = prod.img ? '<img src="' + prod.img + '" alt="Prévia da foto do produto">' : '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-4.5-4.5L6 21"/></svg>';
     return '<div class="form-grid">' +
+      '<div class="field full"><label>Foto do produto <small>(opcional)</small></label>' +
+        '<div class="img-pick" data-img-pick>' +
+          '<div class="img-prev' + (prod.img ? ' has' : '') + '" data-img-prev>' + previa + '</div>' +
+          '<div class="img-pick-copy"><div class="img-pick-btns">' +
+            '<button class="btn btn-outline btn-sm" type="button" data-img-choose>Escolher imagem</button>' +
+            '<button class="btn btn-ghost btn-sm" type="button" data-img-clear' + (prod.img ? '' : ' hidden') + '>Remover</button>' +
+          '</div><p>Arraste, cole (Ctrl+V) ou escolha um arquivo JPG, PNG ou WebP até 8 MB. A foto é recortada em quadrado, otimizada e embutida na planilha Excel.</p></div>' +
+          '<input type="file" accept="image/jpeg,image/png,image/webp" data-img-file hidden>' +
+        '</div></div>' +
       campo('sku', 'SKU / Código', prod.sku, { maxlength: 40, placeholder: 'Ex.: ELT-001', err: true }) +
       campo('unidade', 'Unidade', prod.unidade, { maxlength: 6, list: 'unidList', placeholder: 'UN' }) +
       campo('nome', 'Nome do produto *', prod.nome, { maxlength: 120, placeholder: 'Ex.: Fone Bluetooth Pro', err: true, full: true }) +
@@ -557,6 +641,7 @@
     const m = modal(atual ? 'Editar produto' : 'Novo produto', atual ? atual.sku : 'Preencha os dados do item', formProduto(atual),
       '<button class="btn btn-outline" data-close type="button">Cancelar</button>' +
       '<button class="btn btn-primary" data-save type="button">' + (atual ? 'Salvar alterações' : 'Cadastrar produto') + '</button>');
+    const fotoAtual = ligarImagem(m.el, atual && atual.img);
 
     m.el.querySelector('[data-save]').onclick = () => {
       const v = lerForm(m.el);
@@ -576,6 +661,7 @@
         fornecedor: v.fornecedor || '',
         local: v.local || '',
         obs: v.obs || '',
+        img: fotoAtual(),
       };
       if (atual) {
         Object.assign(atual, dados);
@@ -724,6 +810,7 @@
       '<div class="dr-head-acts"><button class="icon-btn danger" data-dr-del type="button" aria-label="Excluir produto" title="Excluir produto"><svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg></button>' +
       '<button class="icon-btn" data-dr-close type="button" aria-label="Fechar">✕</button></div></div>' +
       '<div class="dr-b">' +
+      (p.img ? '<figure class="dr-photo"><img src="' + p.img + '" alt="Foto de ' + esc(p.nome) + '"></figure>' : '') +
       '<div class="dr-hero"><div><span>Saldo disponível</span><strong>' + int(p.saldo) + ' <small>' + esc(p.unidade) + '</small></strong></div>' +
       '<div class="dr-mini"><span>Mínimo: <b>' + int(p.minimo) + '</b></span><span>Custo médio: <b>' + fmt(p.custo) + '</b></span>' +
       '<span>Venda: <b>' + fmt(p.preco) + '</b></span></div></div>' +
@@ -840,7 +927,8 @@
     botoes.forEach((b) => { b.disabled = true; b.dataset.txt = b.innerHTML; b.innerHTML = 'Gerando planilha...'; });
     try {
       await window.ExcelExport.downloadXlsx(state.db);
-      toast('Planilha gerada', '8 abas e 10 gráficos nativos do Excel.');
+      const fotos = state.db.produtos.filter((p) => p.img).length;
+      toast('Planilha gerada', '8 abas e 10 gráficos nativos do Excel' + (fotos ? (fotos === 1 ? ', com 1 foto embutida.' : ', com ' + fotos + ' fotos embutidas.') : '.'));
     } catch (e) {
       console.error(e);
       toast('Falha ao gerar a planilha', e && e.message ? e.message : 'Tente novamente.', 'err');

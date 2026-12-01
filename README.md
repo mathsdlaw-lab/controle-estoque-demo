@@ -2,15 +2,16 @@
 
 **Demo online:** [mathsdlaw-lab.github.io/controle-estoque-demo](https://mathsdlaw-lab.github.io/controle-estoque-demo/) — dados de exemplo carregados no primeiro acesso, sem cadastro.
 
-Aplicativo web de controle de estoque que roda **100% offline**, sem build, sem servidor e sem banco de dados externo. Os dados ficam no `localStorage` do navegador e podem ser exportados para uma planilha `.xlsx` formatada, com **10 gráficos nativos do Excel** editáveis, ou para CSV. Também é possível importar planilhas e CSVs de volta para o app.
+Aplicativo web de controle de estoque que roda **100% offline**, sem build, sem servidor e sem banco de dados externo. Os dados ficam no `localStorage` do navegador e podem ser exportados para uma planilha `.xlsx` formatada, com **10 gráficos nativos do Excel** editáveis, **fotos dos produtos embutidas** e autofiltro, ou para CSV. Também é possível importar planilhas e CSVs de volta para o app.
 
 ## Recursos
 
 - **Painel** com capital em estoque, alertas de reposição, saídas do período, cobertura estimada, fluxo diário de entradas e saídas, situação do estoque, receita por categoria e capital por produto.
 - **Produtos** com busca, filtros por categoria/status, ordenação por coluna, cadastro/edição, drawer de detalhes com histórico e ações rápidas.
+- **Fotos do produto**: escolha por arquivo, arraste e solte ou cole do clipboard; a imagem é recortada em quadrado, reduzida para 480×480 e comprimida em JPEG. Miniatura na tabela, foto no drawer e imagem nativa na planilha Excel.
 - **Movimentações** de entrada, saída e ajuste, com saldo projetado antes de salvar, bloqueio de quantidade inválida, aviso de saldo negativo e histórico paginado.
 - **Relatórios** com curva ABC, previsão de consumo/reposição, resumo por categoria e exportação.
-- **Integração com Excel**: 8 abas formatadas, fórmulas, autofiltro, painéis congelados e 10 gráficos nativos (colunas, barras, linhas e rosca), prontos para editar no Excel, LibreOffice, Google Planilhas ou Excel Online.
+- **Integração com Excel**: 8 abas formatadas, fórmulas, autofiltro, painéis congelados, 10 gráficos nativos (colunas, barras, linhas e rosca) e fotos embutidas na coluna P de Produtos, prontos para editar no Excel, LibreOffice, Google Planilhas ou Excel Online.
 - **Importação** de `.xlsx`, `.xls` e `.csv` com detecção automática de colunas, prévia, mesclagem por SKU/nome e criação de saldo inicial.
 - **Backup/restauração** em JSON e exportação CSV.
 - **Acessibilidade e teclado**: navegação por foco visível, `Esc` fecha modais/drawer, `/` foca a busca e `N` abre uma nova movimentação.
@@ -35,16 +36,17 @@ js/excel.js           Geração do .xlsx, estilos, fórmulas e gráficos nativos
 js/import.js          Leitura de xlsx/csv, mapeamento e mesclagem
 js/app.js             Renderização, eventos, modais, drawer e toasts
 lib/xlsx.full.min.js  SheetJS 0.18.5 (Apache-2.0, ver lib/LICENSE)
-tests/                Suíte automatizada em Node (29 casos)
+tests/                Suíte automatizada em Node (32 casos)
 tools/serve.mjs       Servidor estático opcional
 ```
 
 ## Dados e persistência
 
-- Chave do `localStorage`: `estoque-prox.v1`; formato versionado (`SCHEMA_VERSION = 2`).
+- Chave do `localStorage`: `estoque-prox.v1`; formato versionado (`SCHEMA_VERSION = 3`).
 - Estrutura: `{ meta, config, produtos[], movimentacoes[] }`.
 - O saldo **não** é armazenado: é sempre recalculado a partir das movimentações (`entrada` soma, `saida` subtrai, `ajuste` soma/subtrai pelo sinal).
 - Backup JSON inclui `data` com catálogo, histórico, configuração e metadados; a restauração aceita o pacote completo ou o objeto interno.
+- Cada foto fica no produto como data URL JPEG (até 400.000 caracteres, ~285 KB); o `localStorage` do navegador tem cota de ~5 MB, suficiente para dezenas de fotos.
 
 ## Importação
 
@@ -54,6 +56,7 @@ Colunas reconhecidas (com aliases em português): `SKU`, `Produto`/`Nome`, `Cate
 - Produtos existentes são atualizados pelo SKU (ou pelo nome, quando não há SKU).
 - Saldo informado para produto **novo** gera uma movimentação de `Saldo inicial`; para produto existente o saldo é preservado, a menos que a opção de ajustar o estoque pelo saldo da planilha seja marcada (gera `Ajuste por importação`).
 - A importação mostra uma prévia com o mapeamento antes de aplicar.
+- Fotos já cadastradas são preservadas ao atualizar um produto por SKU/nome. O SheetJS não lê imagens de dentro do `.xlsx`, então fotos não são importadas da planilha.
 
 ## Exportação Excel
 
@@ -72,6 +75,8 @@ O arquivo é montado com SheetJS e depois **pós-processado**: o `.xlsx` é desc
 
 Os gráficos usam referências reais das planilhas, então continuam ligados aos dados após a edição.
 
+As fotos são gravadas como imagens OOXML nativas (`xl/media/fotoN.jpg|png`, `<xdr:pic>` em `xl/drawings/drawingN.xml`), ancoradas na coluna **P** com 32×32 px e `editAs="oneCell"`. Assim a imagem se move junto com a linha, sem fórmulas ou links externos. Formatos aceitos no envio: JPG, PNG e WebP (até 8 MB); o app sempre exporta JPEG otimizado.
+
 ## Publicação (GitHub Pages)
 
 O site é publicado direto do branch `main`, sem build:
@@ -86,7 +91,7 @@ O site é publicado direto do branch `main`, sem build:
 node tests/run.mjs
 ```
 
-A suíte cobre regras de negócio (saldo, parsing, curva ABC, previsão), importação, estrutura do workbook, endereços de célula, injeção de gráficos, round-trip de valores e integridade do ZIP. São **29 casos**, sem dependências externas.
+A suíte cobre regras de negócio (saldo, parsing, curva ABC, previsão), importação (incluindo preservação de fotos), normalização de imagens, estrutura do workbook, endereços de célula, injeção de gráficos e fotos, content types, round-trip de valores e integridade do ZIP. São **32 casos**, sem dependências externas.
 
 ## Limitações
 
@@ -94,6 +99,7 @@ A suíte cobre regras de negócio (saldo, parsing, curva ABC, previsão), import
 - Não há sincronização entre dispositivos nem multiusuário.
 - O arquivo `.xlsx` é gerado no navegador; em máquinas muito antigas o download pode levar alguns segundos.
 - Gráficos nativos são editáveis no Excel/LibreOffice recentes; visualizadores muito simples podem exibir apenas a tabela.
+- As fotos são otimizadas para miniatura: no Excel aparecem com 32 px e não substituem um catálogo de imagens em alta resolução.
 
 ## Licença
 

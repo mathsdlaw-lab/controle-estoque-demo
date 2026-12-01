@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Controle de estoque offline com painel, curva ABC, previsão de reposição e exportação Excel com gráficos nativos.">
+  <meta name="theme-color" content="#0f1d18">
+  <title>EstoquePro · Controle de estoque com Excel</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231B7F63'/%3E%3Cpath d='M9 11h14v3H9zm0 5h14v3H9zm0 5h9v3H9z' fill='white'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="app">
+    <!-- ============ SIDEBAR ============ -->
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 6.5A1.5 1.5 0 0 1 5.5 5H9l1.5 2H18.5A1.5 1.5 0 0 1 20 8.5V17a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" fill="currentColor" opacity=".35"/><path d="M7 10h10M7 13h7M7 16h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        </div>
+        <div class="brand-txt">
+          <strong>Estoque<span>Pro</span></strong>
+          <small id="brandEmpresa">Minha Empresa</small>
+        </div>
+      </div>
+
+      <nav class="nav" aria-label="Navegação principal">
+        <button class="nav-item active" data-view="dashboard">
+          <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/></svg>
+          <span>Painel</span>
+        </button>
+        <button class="nav-item" data-view="produtos">
+          <svg viewBox="0 0 24 24"><path d="M21 8v9a2 2 0 0 1-1 1.7l-7 4a2 2 0 0 1-2 0l-7-4A2 2 0 0 1 3 17V8a2 2 0 0 1 1-1.7l7-4a2 2 0 0 1 2 0l7 4A2 2 0 0 1 21 8Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></svg>
+          <span>Produtos</span><em class="badge" id="navProdutos">0</em>
+        </button>
+        <button class="nav-item" data-view="movimentacoes">
+          <svg viewBox="0 0 24 24"><path d="M7 4v16m0 0-3-3m3 3 3-3M17 20V4m0 0-3 3m3-3 3 3"/></svg>
+          <span>Movimentações</span>
+        </button>
+        <button class="nav-item" data-view="relatorios">
+          <svg viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg>
+          <span>Relatórios &amp; Excel</span>
+        </button>
+      </nav>
+
+      <div class="side-alert" id="sideAlert" hidden>
+        <div class="sa-icon">!</div>
+        <div>
+          <strong id="saCount">0 produtos</strong>
+          <span>precisam de reposição</span>
+        </div>
+        <button class="btn btn-ghost btn-sm" data-action="go-alertas">Ver</button>
+      </div>
+
+      <div class="side-foot">
+        <div class="sync"><span class="dot"></span><span id="syncText">Salvo automaticamente</span></div>
+        <button class="btn btn-ghost btn-sm w-full" id="btnConfig">
+          <svg viewBox="0 0 24 24" class="i"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>
+          Configurações
+        </button>
+      </div>
+    </aside>
+
+    <!-- ============ MAIN ============ -->
+    <main class="main">
+      <header class="topbar">
+        <div class="tb-left">
+          <button class="icon-btn only-mobile" id="btnMenu" aria-label="Abrir menu"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+          <div>
+            <h1 id="viewTitle">Painel geral</h1>
+            <p id="viewSub">Visão consolidada do seu estoque</p>
+          </div>
+        </div>
+        <div class="tb-right">
+          <label class="search">
+            <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input id="globalSearch" type="search" placeholder="Buscar produto, SKU..." autocomplete="off">
+            <kbd>/</kbd>
+          </label>
+          <div class="excel-group">
+            <button class="btn btn-outline" id="btnImport">
+              <svg viewBox="0 0 24 24" class="i"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+              Importar Excel
+            </button>
+            <button class="btn btn-excel" id="btnExport">
+              <svg viewBox="0 0 24 24" class="i"><path d="M12 21V9m0 0 4 4m-4-4-4 4M4 7V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2"/></svg>
+              Exportar Excel
+            </button>
+          </div>
+          <button class="btn btn-primary only-desk" id="btnNovaMov">+ Movimentar</button>
+        </div>
+      </header>
+
+      <div class="content" id="content">
+        <!-- ===== DASHBOARD ===== -->
+        <section class="view active" id="view-dashboard">
+          <div class="kpis" id="kpis"></div>
+          <div class="grid">
+            <article class="card span-8">
+              <header class="card-h">
+                <div><h3>Entradas x Saídas</h3><p>Unidades movimentadas por dia</p></div>
+                <div class="seg" data-seg="fluxo">
+                  <button data-days="14">14d</button><button data-days="30" class="active">30d</button><button data-days="90">90d</button>
+                </div>
+              </header>
+              <div class="ch-key"><span><i style="background:#1b7f63"></i>Entradas</span><span><i class="line" style="background:#2f80ed"></i>Saídas</span></div>
+              <div class="chart" id="chFluxo"></div>
+            </article>
+            <article class="card span-4">
+              <header class="card-h"><div><h3>Situação do estoque</h3><p>Por produto</p></div></header>
+              <div class="donut-wrap"><div class="donut" id="chDonut"></div><ul class="legend" id="donutLegend"></ul></div>
+            </article>
+            <article class="card span-6">
+              <header class="card-h"><div><h3>Receita por categoria</h3><p>Saídas dos últimos 90 dias</p></div></header>
+              <div class="chart" id="chCategoria"></div>
+            </article>
+            <article class="card span-6">
+              <header class="card-h"><div><h3>Capital em estoque</h3><p>Top 8 produtos a preço de custo</p></div></header>
+              <div class="chart" id="chCapital"></div>
+            </article>
+            <article class="card span-12">
+              <header class="card-h"><div><h3>Produtos que precisam de reposição</h3><p>Zerados ou no estoque mínimo</p></div><button class="btn btn-ghost btn-sm" data-action="go-alertas">Ver todos</button></header>
+              <div class="table-wrap" id="miniAlertas"></div>
+            </article>
+          </div>
+        </section>
+
+        <!-- ===== PRODUTOS ===== -->
+        <section class="view" id="view-produtos">
+          <div class="toolbar">
+            <div class="toolbar-search">
+              <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              <input id="fBusca" type="search" placeholder="Filtrar produtos..." aria-label="Filtrar produtos">
+            </div>
+            <select id="fCategoria" class="select" aria-label="Filtrar por categoria"><option value="">Todas as categorias</option></select>
+            <select id="fStatus" class="select" aria-label="Filtrar por status">
+              <option value="">Todos os status</option>
+              <option value="baixo">Estoque baixo</option>
+              <option value="zerado">Zerado</option>
+              <option value="ok">Em ordem</option>
+            </select>
+            <div class="spacer"></div>
+            <button class="btn btn-primary" id="btnNovoProduto">+ Novo produto</button>
+          </div>
+          <div class="card card-flat">
+            <div class="table-wrap" id="tabelaProdutos"></div>
+          </div>
+        </section>
+
+        <!-- ===== MOVIMENTACOES ===== -->
+        <section class="view" id="view-movimentacoes">
+          <div class="toolbar">
+            <select id="mTipo" class="select" aria-label="Filtrar por tipo de movimentação">
+              <option value="">Todos os tipos</option>
+              <option value="entrada">Entradas</option>
+              <option value="saida">Saídas</option>
+              <option value="ajuste">Ajustes</option>
+            </select>
+            <input type="date" id="mDe" class="input" aria-label="Data inicial">
+            <input type="date" id="mAte" class="input" aria-label="Data final">
+            <div class="spacer"></div>
+            <button class="btn btn-outline" id="btnNovaMov2">+ Nova movimentação</button>
+          </div>
+          <div class="card card-flat">
+            <div class="table-wrap" id="tabelaMov"></div>
+          </div>
+        </section>
+
+        <!-- ===== RELATORIOS ===== -->
+        <section class="view" id="view-relatorios">
+          <div class="grid">
+            <article class="card span-12 excel-hero">
+              <div class="eh-text">
+                <span class="pill">Integração com Excel</span>
+                <h2>Planilha completa, com gráficos nativos do Excel</h2>
+                <p>Um clique gera um arquivo <strong>.xlsx</strong> com 8 abas formatadas e <strong>10 gráficos editáveis</strong> (colunas, barras, linhas e rosca) ligados aos dados. Abra no Excel, Excel Online, Google Planilhas ou LibreOffice.</p>
+                <div class="eh-actions">
+                  <button class="btn btn-excel btn-lg" id="btnExportHero">
+                    <svg viewBox="0 0 24 24" class="i"><path d="M12 21V9m0 0 4 4m-4-4-4 4M4 7V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2"/></svg>
+                    Exportar planilha completa
+                  </button>
+                  <button class="btn btn-outline btn-lg" id="btnImportHero">Importar planilha</button>
+                </div>
+              </div>
+              <div class="eh-mock" aria-hidden="true">
+                <div class="mock-bar"><span class="d r"></span><span class="d y"></span><span class="d g"></span><em>Estoque_2026.xlsx</em></div>
+                <div class="mock-body">
+                  <div class="mock-tabs"><span class="on">Dashboard</span><span>Produtos</span><span>Movimentos</span><span>ABC</span><span>Reposição</span></div>
+                  <div class="mock-chart">
+                    <svg viewBox="0 0 300 120" preserveAspectRatio="none">
+                      <g fill="#1B7F63"><rect x="12" y="60" width="18" height="55" rx="2"/><rect x="50" y="40" width="18" height="75" rx="2"/><rect x="88" y="72" width="18" height="43" rx="2"/><rect x="126" y="26" width="18" height="89" rx="2"/><rect x="164" y="52" width="18" height="63" rx="2"/><rect x="202" y="14" width="18" height="101" rx="2"/><rect x="240" y="66" width="18" height="49" rx="2"/></g>
+                      <g fill="#2F80ED" opacity=".85"><rect x="12" y="40" width="18" height="20" rx="2"/><rect x="50" y="20" width="18" height="20" rx="2"/><rect x="88" y="50" width="18" height="22" rx="2"/><rect x="126" y="10" width="18" height="16" rx="2"/><rect x="164" y="36" width="18" height="16" rx="2"/><rect x="202" y="6" width="18" height="8" rx="2"/><rect x="240" y="46" width="18" height="20" rx="2"/></g>
+                      <line x1="0" y1="115" x2="300" y2="115" stroke="#E5E7EB"/>
+                    </svg>
+                  </div>
+                </div>
+              </div>
+            </article>
+
+            <article class="card span-12">
+              <header class="card-h"><div><h3>O que vai dentro do arquivo</h3><p>Cada aba com dados ligados e formatados</p></div></header>
+              <div class="sheets-grid">
+                <div class="sheet-item"><span class="si-n">Dashboard</span><span>KPIs, entradas x saídas, situação do estoque, receita por categoria e top produtos — <b>4 gráficos</b> (2 de colunas e 2 de barras horizontais).</span></div>
+                <div class="sheet-item"><span class="si-n">Produtos</span><span>Cadastro completo com status, valores e totais com fórmulas + <b>gráfico de capital imobilizado</b>.</span></div>
+                <div class="sheet-item"><span class="si-n">Movimentações</span><span>Histórico de entradas, saídas e ajustes + 2 gráficos mensais.</span></div>
+                <div class="sheet-item"><span class="si-n">Curva ABC</span><span>Classificação dos produtos por valor + gráfico acumulado.</span></div>
+                <div class="sheet-item"><span class="si-n">Reposição</span><span>Lista de compra sugerida com custo estimado.</span></div>
+                <div class="sheet-item"><span class="si-n">Categorias</span><span>Consolidado por categoria + 2 gráficos (colunas e rosca).</span></div>
+                <div class="sheet-item"><span class="si-n">Alertas</span><span>Produtos críticos em destaque com cores.</span></div>
+                <div class="sheet-item"><span class="si-n">Instruções</span><span>Passo a passo para editar e reimportar.</span></div>
+              </div>
+            </article>
+
+            <article class="card span-6">
+              <header class="card-h"><div><h3>Importar planilha</h3><p>Cadastre ou atualize produtos em massa</p></div></header>
+              <div class="drop" id="dropZone" tabindex="0" role="button" aria-label="Selecionar arquivo Excel">
+                <svg viewBox="0 0 24 24" class="drop-i"><path d="M12 16V4m0 0 4 4m-4-4L8 8"/><path d="M20 16v3a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-3"/></svg>
+                <strong>Arraste um arquivo .xlsx ou .csv</strong>
+                <span>ou <u>clique para escolher</u> · também reimporta o arquivo exportado por este app</span>
+              </div>
+              <input type="file" id="fileImport" accept=".xlsx,.xls,.csv" aria-label="Planilha para importar" hidden>
+              <p class="hint"><a href="#" id="btnModelo">Baixar modelo CSV</a> · colunas: SKU, Produto, Categoria, Unidade, Custo unit., Preço de venda, Estoque, Estoque mínimo, Fornecedor</p>
+            </article>
+
+            <article class="card span-6">
+              <header class="card-h"><div><h3>Curva ABC</h3><p>Onde está concentrado o capital</p></div></header>
+              <div class="abc" id="abcBox"></div>
+            </article>
+
+            <article class="card span-12">
+              <header class="card-h"><div><h3>Alertas de estoque</h3><p>Produtos zerados ou no mínimo</p></div></header>
+              <div class="table-wrap" id="tabelaAlertas"></div>
+            </article>
+
+            <article class="card span-12">
+              <header class="card-h"><div><h3>Backup dos dados</h3><p>Exporte/importe o banco local e a configuração</p></div></header>
+              <div class="row-actions">
+                <button class="btn btn-outline" id="btnBackup">Baixar backup (.json)</button>
+                <button class="btn btn-outline" id="btnRestore">Restaurar backup</button>
+                <button class="btn btn-outline" id="btnDemo">Carregar dados de exemplo</button>
+                <button class="btn btn-danger-ghost" id="btnReset">Limpar todos os dados</button>
+              </div>
+            </article>
+          </div>
+        </section>
+      </div>
+
+      <button class="fab only-mobile" id="fab" type="button" aria-label="Nova movimentação">+</button>
+    </main>
+  </div>
+
+  <div class="scrim" id="scrim"></div>
+  <div class="drawer-scrim" id="drawerScrim"></div>
+  <aside class="drawer" id="drawer" aria-hidden="true" aria-label="Detalhes do produto"></aside>
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+
+  <script src="lib/xlsx.full.min.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/analytics.js"></script>
+  <script src="js/excel.js"></script>
+  <script src="js/charts.js"></script>
+  <script src="js/import.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

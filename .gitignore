@@ -1,0 +1,4 @@
+tests/.out/
+*.log
+Thumbs.db
+.DS_Store

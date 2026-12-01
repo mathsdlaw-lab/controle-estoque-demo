@@ -980,8 +980,8 @@
   /** Template simples (CSV-compativel) para cadastro em lote. */
   async function downloadTemplate() {
     const linhas = [
-      ['SKU', 'Produto', 'Categoria', 'Unidade', 'Custo unit.', 'Preco de venda', 'Estoque', 'Estoque minimo', 'Fornecedor'],
-      ['SKU-001', 'Exemplo de produto', 'Categoria', 'un', '10,50', '29,90', '25', '5', 'Fornecedor X'],
+      ['SKU', 'Produto', 'Categoria', 'Unidade', 'Custo unit.', 'Preco de venda', 'Estoque', 'Estoque minimo', 'Fornecedor', 'Prazo (dias)', 'Seguranca'],
+      ['SKU-001', 'Exemplo de produto', 'Categoria', 'un', '10,50', '29,90', '25', '5', 'Fornecedor X', '7', '3'],
     ];
     const csv = '\uFEFF' + linhas.map((l) => l.map((c) => /[;"\n]/.test(c) ? '"' + c.replace(/"/g, '""') + '"' : c).join(';')).join('\r\n');
     downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), 'modelo_importacao_estoque.csv');

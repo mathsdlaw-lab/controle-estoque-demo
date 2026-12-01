@@ -17,7 +17,9 @@
     custo: ['custo unit', 'custo unitario', 'custo', 'preco de custo', 'valor de custo', 'preco custo', 'cmp', 'custo medio'],
     preco: ['preco de venda', 'preco venda', 'preco', 'valor de venda', 'valor venda', 'pvp', 'venda'],
     estoque: ['estoque', 'quantidade', 'qtd', 'saldo', 'estoque atual', 'qtd atual', 'quantidade em estoque', 'qtd estoque'],
-    minimo: ['estoque minimo', 'minimo', 'min', 'qtd minima', 'estoque min', 'ponto de pedido', 'estoque de seguranca'],
+    minimo: ['estoque minimo', 'minimo', 'min', 'qtd minima', 'estoque min'],
+    leadTime: ['prazo de entrega', 'prazo entrega', 'prazo', 'lead time', 'dias de entrega'],
+    seguranca: ['estoque de seguranca', 'seguranca', 'estoque seguranca'],
     fornecedor: ['fornecedor', 'fabricante', 'marca', 'distribuidor'],
     local: ['local', 'localizacao', 'endereco', 'prateleira', 'deposito', 'posicao'],
     obs: ['obs', 'observacao', 'observacoes', 'nota', 'comentario'],
@@ -39,6 +41,8 @@
       if (ALIASES_NORM[campo].some((a) => a.length > 3 && h.startsWith(a))) return campo;
     }
     if (/(estoque|saldo|qtd|quantidade)/.test(h)) return 'estoque';
+    if (/(prazo|entrega|lead)/.test(h)) return 'leadTime';
+    if (/(seguranca)/.test(h)) return 'seguranca';
     if (/(custo)/.test(h)) return 'custo';
     if (/(preco|venda|valor)/.test(h)) return 'preco';
     if (/(nome|produto|descri)/.test(h)) return 'nome';
@@ -174,7 +178,9 @@
         (item.obs && item.obs !== existente.obs) ||
         (item.custo > 0 && E.round2(item.custo) !== E.round2(existente.custo)) ||
         (item.preco > 0 && E.round2(item.preco) !== E.round2(existente.preco)) ||
-        (item.minimo !== '' && E.round3(item.minimo) !== E.round3(existente.minimo));
+        (item.minimo !== '' && E.round3(item.minimo) !== E.round3(existente.minimo)) ||
+        (item.leadTime !== '' && item.leadTime !== existente.leadTime) ||
+        (item.seguranca !== '' && E.round3(item.seguranca) !== E.round3(existente.seguranca));
       const alvo = Object.assign({}, item, { existente: existente });
       if (mudou) atualizados.push(alvo); else iguais.push(alvo);
     }
@@ -225,6 +231,8 @@
         if (item.custo > 0 && o.atualizarCusto !== false) existente.custo = E.round2(item.custo);
         if (item.preco > 0) existente.preco = E.round2(item.preco);
         if (item.minimo !== '') existente.minimo = E.round3(item.minimo);
+        if (item.leadTime !== '') existente.leadTime = item.leadTime;
+        if (item.seguranca !== '') existente.seguranca = E.round3(item.seguranca);
         atualizados++;
         continue;
       }
@@ -237,6 +245,8 @@
         custo: E.round2(item.custo),
         preco: E.round2(item.preco),
         minimo: item.minimo === '' ? 0 : E.round3(item.minimo),
+        leadTime: item.leadTime === '' ? 7 : item.leadTime,
+        seguranca: item.seguranca === '' ? 0 : E.round3(item.seguranca),
         fornecedor: item.fornecedor || '',
         local: item.local || '', obs: item.obs || '',
         codBarras: item.codBarras || '',

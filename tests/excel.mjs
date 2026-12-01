@@ -51,9 +51,27 @@ export const suitesExcel = [
 
     t('gera as 8 abas esperadas', () => {
       espera.igual(wb.SheetNames.length, 8, 'abas');
-      ['Dashboard', 'Produtos', 'Movimentacoes', 'Curva ABC', 'Reposicao', 'Categorias', 'Alertas', 'Instrucoes'].forEach((n) => {
+      ['Dashboard', 'Produtos', 'Movimentacoes', 'Curva ABC', 'Compras', 'Categorias', 'Alertas', 'Instrucoes'].forEach((n) => {
         espera.ok(wb.SheetNames.includes(n), 'aba ' + n);
       });
+    });
+
+    t('plano de compras e colunas de planejamento no Excel', () => {
+      const p = wb.Sheets.Produtos;
+      espera.igual(p.Q4.v, 'Prazo (dias)', 'coluna Q');
+      espera.igual(p.R4.v, 'Seguranca', 'coluna R');
+      const c = wb.Sheets.Compras;
+      espera.igual(c.A4.v, 'SKU', 'início da tabela');
+      espera.igual(c.I4.v, 'Sugestao', 'coluna de sugestão');
+      espera.igual(c.M4.v, 'Status', 'coluna de status');
+      let linha = 0;
+      for (let r = 5; r <= 40; r++) if (c['A' + r] && c['A' + r].v === 'ACX-001') { linha = r; break; }
+      espera.ok(linha > 0, 'Cabo HDMI presente no plano');
+      espera.igual(c['F' + linha].v, 7, 'prazo do fornecedor');
+      espera.igual(c['G' + linha].v, 20, 'estoque de segurança');
+      espera.igual(c['H' + linha].v, 100, 'ponto de pedido');
+      espera.igual(c['I' + linha].v, 200, 'sugestão de compra');
+      espera.igual(c['M' + linha].v, 'Ruptura', 'status');
     });
 
     t('gráficos apontam para planilhas e faixas existentes', () => {

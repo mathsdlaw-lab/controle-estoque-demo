@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Controle de estoque offline com painel, curva ABC, previsão de reposição, fotos dos produtos e exportação Excel com gráficos nativos.">
+  <meta name="description" content="Gestor de estoque e compras offline: ponto de pedido, prazo de fornecedor, estoque de segurança, curva ABC, fotos dos produtos e Excel com gráficos nativos.">
   <meta name="theme-color" content="#0f1d18">
   <title>EstoquePro · Controle de estoque com Excel</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231B7F63'/%3E%3Cpath d='M9 11h14v3H9zm0 5h14v3H9zm0 5h9v3H9z' fill='white'/%3E%3C/svg%3E">
@@ -36,6 +36,10 @@
           <svg viewBox="0 0 24 24"><path d="M7 4v16m0 0-3-3m3 3 3-3M17 20V4m0 0-3 3m3-3 3 3"/></svg>
           <span>Movimentações</span>
         </button>
+        <button class="nav-item" data-view="compras">
+          <svg viewBox="0 0 24 24"><path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.8a2 2 0 0 0 2-1.6L21 7H6"/><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/></svg>
+          <span>Compras</span><em class="badge" id="navCompras">0</em>
+        </button>
         <button class="nav-item" data-view="relatorios">
           <svg viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg>
           <span>Relatórios &amp; Excel</span>
@@ -46,7 +50,7 @@
         <div class="sa-icon">!</div>
         <div>
           <strong id="saCount">0 produtos</strong>
-          <span>precisam de reposição</span>
+          <span>precisam de compra</span>
         </div>
         <button class="btn btn-ghost btn-sm" data-action="go-alertas">Ver</button>
       </div>
@@ -118,7 +122,7 @@
               <div class="chart" id="chCapital"></div>
             </article>
             <article class="card span-12">
-              <header class="card-h"><div><h3>Produtos que precisam de reposição</h3><p>Zerados ou no estoque mínimo</p></div><button class="btn btn-ghost btn-sm" data-action="go-alertas">Ver todos</button></header>
+              <header class="card-h"><div><h3>Compras prioritárias</h3><p>Abaixo do ponto de pedido</p></div><button class="btn btn-ghost btn-sm" data-action="go-alertas">Abrir plano</button></header>
               <div class="table-wrap" id="miniAlertas"></div>
             </article>
           </div>
@@ -165,6 +169,32 @@
           </div>
         </section>
 
+        <!-- ===== COMPRAS ===== -->
+        <section class="view" id="view-compras">
+          <div class="kpis" id="kpisCompras"></div>
+          <div class="toolbar">
+            <div class="toolbar-search">
+              <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              <input id="cBusca" type="search" placeholder="Buscar produto ou fornecedor..." aria-label="Buscar no plano de compras">
+            </div>
+            <select id="cStatus" class="select" aria-label="Filtrar por urgência">
+              <option value="falta">Precisa comprar</option>
+              <option value="ruptura">Em ruptura</option>
+              <option value="atencao">Atenção</option>
+              <option value="todos">Todos os produtos</option>
+            </select>
+            <div class="spacer"></div>
+            <button class="btn btn-outline" id="btnComprasExcel">
+              <svg viewBox="0 0 24 24" class="i"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M4 17v3h16v-3"/></svg>
+              Gerar plano no Excel
+            </button>
+          </div>
+          <div class="card card-flat">
+            <div class="table-wrap" id="tabelaCompras"></div>
+          </div>
+          <p class="buy-note">O ponto de pedido combina o consumo médio dos últimos 30 dias, o prazo de entrega cadastrado e o estoque de segurança. A sugestão repõe o suficiente para cobrir o prazo do fornecedor mais 30 dias. Ajuste prazos e segurança em cada produto para decisões mais precisas.</p>
+        </section>
+
         <!-- ===== RELATORIOS ===== -->
         <section class="view" id="view-relatorios">
           <div class="grid">
@@ -172,7 +202,7 @@
               <div class="eh-text">
                 <span class="pill">Integração com Excel</span>
                 <h2>Planilha completa, com gráficos nativos do Excel</h2>
-                <p>Um clique gera um arquivo <strong>.xlsx</strong> com 8 abas formatadas, <strong>10 gráficos editáveis</strong> (colunas, barras, linhas e rosca) ligados aos dados e as <strong>fotos dos produtos</strong> embutidas. Abra no Excel, Excel Online, Google Planilhas ou LibreOffice.</p>
+                <p>Um clique gera um arquivo <strong>.xlsx</strong> com 8 abas formatadas, <strong>10 gráficos editáveis</strong> (colunas, barras, linhas e rosca) ligados aos dados, <strong>plano de compras</strong> com prazos e <strong>fotos dos produtos</strong> embutidas. Abra no Excel, Excel Online, Google Planilhas ou LibreOffice.</p>
                 <div class="eh-actions">
                   <button class="btn btn-excel btn-lg" id="btnExportHero">
                     <svg viewBox="0 0 24 24" class="i"><path d="M12 21V9m0 0 4 4m-4-4-4 4M4 7V5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2"/></svg>
@@ -184,7 +214,7 @@
               <div class="eh-mock" aria-hidden="true">
                 <div class="mock-bar"><span class="d r"></span><span class="d y"></span><span class="d g"></span><em>Estoque_2026.xlsx</em></div>
                 <div class="mock-body">
-                  <div class="mock-tabs"><span class="on">Dashboard</span><span>Produtos</span><span>Movimentos</span><span>ABC</span><span>Reposição</span></div>
+                  <div class="mock-tabs"><span class="on">Dashboard</span><span>Produtos</span><span>Movimentos</span><span>ABC</span><span>Compras</span></div>
                   <div class="mock-chart">
                     <svg viewBox="0 0 300 120" preserveAspectRatio="none">
                       <g fill="#1B7F63"><rect x="12" y="60" width="18" height="55" rx="2"/><rect x="50" y="40" width="18" height="75" rx="2"/><rect x="88" y="72" width="18" height="43" rx="2"/><rect x="126" y="26" width="18" height="89" rx="2"/><rect x="164" y="52" width="18" height="63" rx="2"/><rect x="202" y="14" width="18" height="101" rx="2"/><rect x="240" y="66" width="18" height="49" rx="2"/></g>
@@ -200,10 +230,10 @@
               <header class="card-h"><div><h3>O que vai dentro do arquivo</h3><p>Cada aba com dados ligados e formatados</p></div></header>
               <div class="sheets-grid">
                 <div class="sheet-item"><span class="si-n">Dashboard</span><span>KPIs, entradas x saídas, situação do estoque, receita por categoria e top produtos — <b>4 gráficos</b> (2 de colunas e 2 de barras horizontais).</span></div>
-                <div class="sheet-item"><span class="si-n">Produtos</span><span>Cadastro completo com status, valores e totais com fórmulas + <b>gráfico de capital imobilizado</b>.</span></div>
+                <div class="sheet-item"><span class="si-n">Produtos</span><span>Cadastro completo com status, valores, prazo (Q), segurança (R), foto (P) e totais + <b>gráfico de capital imobilizado</b>.</span></div>
                 <div class="sheet-item"><span class="si-n">Movimentações</span><span>Histórico de entradas, saídas e ajustes + 2 gráficos mensais.</span></div>
                 <div class="sheet-item"><span class="si-n">Curva ABC</span><span>Classificação dos produtos por valor + gráfico acumulado.</span></div>
-                <div class="sheet-item"><span class="si-n">Reposição</span><span>Lista de compra sugerida com custo estimado.</span></div>
+                <div class="sheet-item"><span class="si-n">Compras</span><span>Ponto de pedido, prazo do fornecedor, sugestão e datas.</span></div>
                 <div class="sheet-item"><span class="si-n">Categorias</span><span>Consolidado por categoria + 2 gráficos (colunas e rosca).</span></div>
                 <div class="sheet-item"><span class="si-n">Alertas</span><span>Produtos críticos em destaque com cores.</span></div>
                 <div class="sheet-item"><span class="si-n">Instruções</span><span>Passo a passo para editar e reimportar.</span></div>
@@ -218,7 +248,7 @@
                 <span>ou <u>clique para escolher</u> · também reimporta o arquivo exportado por este app</span>
               </div>
               <input type="file" id="fileImport" accept=".xlsx,.xls,.csv" aria-label="Planilha para importar" hidden>
-              <p class="hint"><a href="#" id="btnModelo">Baixar modelo CSV</a> · colunas: SKU, Produto, Categoria, Unidade, Custo unit., Preço de venda, Estoque, Estoque mínimo, Fornecedor</p>
+              <p class="hint"><a href="#" id="btnModelo">Baixar modelo CSV</a> · colunas: SKU, Produto, Categoria, Unidade, Custo unit., Preço de venda, Estoque, Estoque mínimo, Fornecedor, Prazo (dias), Segurança</p>
             </article>
 
             <article class="card span-6">

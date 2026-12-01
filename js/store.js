@@ -6,10 +6,10 @@
   'use strict';
 
   const STORE_KEY = 'estoque-prox.v1';
-  const SCHEMA_VERSION = 3;
+  const SCHEMA_VERSION = 4;
   const MOV = { ENTRADA: 'entrada', SAIDA: 'saida', AJUSTE: 'ajuste' };
   const MOV_LABEL = { entrada: 'Entrada', saida: 'Saída', ajuste: 'Ajuste' };
-  const LIMITES = { sku: 40, nome: 120, categoria: 40, unidade: 6, fornecedor: 60, local: 40, obs: 500, motivo: 120, doc: 40, img: 400000 };
+  const LIMITES = { sku: 40, nome: 120, categoria: 40, unidade: 6, fornecedor: 60, local: 40, obs: 500, motivo: 120, doc: 40, img: 400000, leadTime: 365, seguranca: 999999 };
   const RE_IMG = /^data:image\/(?:png|jpe?g|webp);base64,[A-Za-z0-9+/=]+$/i;
 
   /* ---------- utilidades ---------- */
@@ -159,10 +159,12 @@
       ['ELT-006', 'Webcam Full HD 1080p', 'Eletrônicos', 'UN', 58.8, 279.9, 7, 12, 'VisionCam'],
       ['ELT-007', 'Estabilizador 300VA', 'Eletrônicos', 'UN', 52.0, 219.9, 19, 10, 'VoltMax'],
     ];
+    const leadPorFornecedor = { TechSound: 7, VoltMax: 10, KeyLab: 12, LinkPro: 7, ErgoDesk: 8, PapelFino: 5, DonaLimpa: 4, VisionCam: 9 };
     for (const p of prods) {
       s.produtos.push({
         id: uid('p'), sku: p[0], nome: p[1], categoria: p[2], unidade: p[3],
         custo: p[4], preco: p[5], minimo: p[7], fornecedor: p[8], local: '', obs: '', img: '',
+        leadTime: leadPorFornecedor[p[8]] || 7, seguranca: Math.round(p[7] * 0.2),
         codBarras: '', ativo: true, criadoEm: today(),
       });
     }
@@ -233,6 +235,8 @@
         preco: Math.max(0, num(bruto.preco)),
         minimo: Math.max(0, num(bruto.minimo)),
         fornecedor: clamp(bruto.fornecedor, LIMITES.fornecedor).trim(),
+        leadTime: bruto.leadTime == null || bruto.leadTime === '' ? 7 : Math.min(LIMITES.leadTime, Math.max(0, Math.round(num(bruto.leadTime)))),
+        seguranca: Math.min(LIMITES.seguranca, Math.max(0, num(bruto.seguranca))),
         local: clamp(bruto.local, LIMITES.local).trim(),
         obs: clamp(bruto.obs, LIMITES.obs).trim(),
         img: imagemValida(bruto.img),
@@ -371,6 +375,60 @@
     });
   }
 
+  function somarDiasISO(isoData, dias) {
+    const [a, m, d] = String(isoData || today()).split('-').map(Number);
+    const dt = new Date(a, m - 1, d + (Number(dias) || 0));
+    return today(dt);
+  }
+
+  /**
+   * Plano de compras: média de saídas, prazo do fornecedor, estoque de segurança,
+   * ponto de pedido, sugestão de compra e datas de pedido/entrega.
+   * ponto = max(mínimo, consumo/dia × prazo + segurança)
+   * alvo  = max(mínimo × 2, consumo/dia × (prazo + 30) + segurança)
+   */
+  function planoCompras(state, dias) {
+    const janela = Math.max(1, Math.round(num(dias) || 30));
+    const hoje = today();
+    const inicio = somarDiasISO(hoje, -(janela - 1));
+    const consumo = new Map();
+    for (const m of state.movimentacoes) {
+      if (m.tipo !== MOV.SAIDA || !m.data || m.data < inicio || m.data > hoje) continue;
+      consumo.set(m.produtoId, (consumo.get(m.produtoId) || 0) + m.qtd);
+    }
+    const linhas = catalogo(state).map((p) => {
+      const total = consumo.get(p.id) || 0;
+      const media = total / janela;
+      const lead = Math.max(0, Math.round(num(p.leadTime)));
+      const seg = Math.max(0, num(p.seguranca));
+      const ponto = round3(Math.max(p.minimo, media * lead + seg));
+      const alvo = Math.max(p.minimo * 2, media * (lead + 30) + seg);
+      const comprar = ponto > 0 && p.saldo <= ponto ? Math.max(0, Math.ceil(alvo - p.saldo)) : 0;
+      const status = comprar > 0 ? (p.saldo <= 0 ? 'ruptura' : 'comprar')
+        : (ponto > 0 && p.saldo <= ponto * 1.2 ? 'atencao' : 'ok');
+      const pedirEm = comprar > 0 ? hoje
+        : (media > 0 && p.saldo > ponto ? somarDiasISO(hoje, Math.ceil((p.saldo - ponto) / media)) : '');
+      return Object.assign({}, p, {
+        consumo: round3(total),
+        mediaDiaria: round3(media),
+        leadTime: lead,
+        seguranca: seg,
+        ponto: ponto,
+        alvo: round3(alvo),
+        comprar: comprar,
+        custoCompra: round2(comprar * p.custo),
+        pedirEm: pedirEm,
+        entregaEm: pedirEm ? somarDiasISO(pedirEm, lead) : '',
+        diasCobertura: media > 0 ? Math.max(0, Math.floor(p.saldo / media)) : null,
+        urgencia: status,
+      });
+    });
+    const peso = { ruptura: 0, comprar: 1, atencao: 2, ok: 3 };
+    return linhas.sort((a, b) => peso[a.urgencia] - peso[b.urgencia] ||
+      (a.saldo - a.ponto) - (b.saldo - b.ponto) ||
+      a.nome.localeCompare(b.nome));
+  }
+
   function withSaldos(state, rows) {
     const { saldo } = saldoPorProduto(state);
     return rows.map((r) => Object.assign({}, r, { saldo: round3(saldo.get(r.id) || 0) }));
@@ -405,7 +463,9 @@
     custo: ['custo', 'custo unitario', 'preco de custo', 'preco custo', 'valor compra', 'custo unit'],
     preco: ['preco', 'preco de venda', 'preco venda', 'valor venda', 'preco unitario', 'venda'],
     estoque: ['estoque', 'quantidade', 'qtd', 'saldo', 'estoque atual', 'qtd estoque', 'quantidade estoque'],
-    minimo: ['estoque minimo', 'minimo', 'min', 'estoque min', 'ponto pedido'],
+    minimo: ['estoque minimo', 'minimo', 'min', 'estoque min'],
+    leadTime: ['prazo', 'prazo entrega', 'prazo de entrega', 'lead time', 'dias entrega'],
+    seguranca: ['seguranca', 'estoque seguranca', 'estoque de seguranca'],
     fornecedor: ['fornecedor', 'marca', 'fabricante'],
     codBarras: ['codigo barras', 'cod barras', 'ean', 'gtin', 'barras'],
   };
@@ -441,6 +501,8 @@
         custo: num(get('custo')), preco: num(get('preco')),
         estoque: num(get('estoque')),
         minimo: get('minimo') === undefined || get('minimo') === '' ? '' : num(get('minimo')),
+        leadTime: get('leadTime') === undefined || get('leadTime') === '' ? '' : Math.min(365, Math.max(0, Math.round(num(get('leadTime'))))),
+        seguranca: get('seguranca') === undefined || get('seguranca') === '' ? '' : Math.max(0, num(get('seguranca'))),
         fornecedor: String(get('fornecedor') || '').trim(),
         local: String(get('local') || '').trim(),
         obs: String(get('obs') || '').trim(),
@@ -455,7 +517,7 @@
     today, nowStamp, fileStamp, num, round2, round3, parseDate, normalizeHeader, clamp,
     emptyState, demoState, defaultConfig,
     load, save, clearStorage, hasSaved, normalizeState, sanitizeConfig,
-    catalogo, resumo, withSaldos, saldoPorProduto, deltaDe,
+    catalogo, resumo, withSaldos, saldoPorProduto, deltaDe, planoCompras, somarDiasISO,
     COLS, mapHeader, previewImport, uid,
   };
 })(typeof window !== 'undefined' ? window : globalThis);

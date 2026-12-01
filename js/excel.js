@@ -439,8 +439,8 @@
 
     /* ===== PRODUTOS ===== */
     const pb = sheetBuilder('Produtos');
-    titleBlock(pb, 'Cadastro de Produtos', 'Uma linha por produto. O saldo e a soma das entradas menos as saidas da aba Movimentacoes. Nao altere a coluna ID.');
-    headerRow(pb, 4, ['SKU', 'Produto', 'Categoria', 'Unidade', 'Custo unit.', 'Preco de venda', 'Estoque atual', 'Estoque minimo', 'Fornecedor', 'Status', 'Valor em custo', 'Valor em venda', 'Ultima mov.', 'Codigo de barras', 'ID', 'Foto']);
+    titleBlock(pb, 'Cadastro de Produtos', 'Uma linha por produto. O saldo e a soma das entradas menos as saidas da aba Movimentacoes. Prazo e seguranca alimentam a aba Compras. Nao altere a coluna ID (O).');
+    headerRow(pb, 4, ['SKU', 'Produto', 'Categoria', 'Unidade', 'Custo unit.', 'Preco de venda', 'Estoque atual', 'Estoque minimo', 'Fornecedor', 'Status', 'Valor em custo', 'Valor em venda', 'Ultima mov.', 'Codigo de barras', 'ID', 'Foto', 'Prazo (dias)', 'Seguranca']);
     const imagens = [];
     prods.forEach((p, i) => {
       const rr = 5 + i;
@@ -461,6 +461,8 @@
       pb.set('N' + rr, rr, p.codBarras || '', zebra);
       pb.set('O' + rr, rr, p.id, S({ color: 'BBBBBB', size: 8, border: 'hair' }));
       pb.set('P' + rr, rr, '', S({ border: 'hair' }));
+      pb.set('Q' + rr, rr, p.leadTime, S({ border: 'hair', numFmt: FMT.int, align: 'center' }));
+      pb.set('R' + rr, rr, p.seguranca, S({ border: 'hair', numFmt: FMT.int }));
       if (p.img) {
         pb.rowHeight(rr, 30);
         imagens.push({ sheet: 'Produtos', row: rr - 1, col: 15, dataUrl: p.img, nome: p.nome });
@@ -475,8 +477,8 @@
     pb.formula('J', totRow, 'COUNTIF(J5:J' + pEnd + ',"Baixo")+COUNTIF(J5:J' + pEnd + ',"Zerado")', S({ bold: true, fill: C.gray, numFmt: FMT.int }));
     pb.formula('K', totRow, 'SUM(K5:K' + pEnd + ')', S({ bold: true, fill: C.gray, numFmt: FMT.money }));
     pb.formula('L', totRow, 'SUM(L5:L' + pEnd + ')', S({ bold: true, fill: C.gray, numFmt: FMT.money }));
-    pb.autofilter('A4:P' + pEnd);
-    pb.widths([12, 36, 16, 9, 13, 15, 13, 13, 18, 11, 14, 15, 12, 18, 14, 9]);
+    pb.autofilter('A4:R' + pEnd);
+    pb.widths([12, 36, 16, 9, 13, 15, 13, 13, 18, 11, 14, 15, 12, 18, 14, 9, 11, 12]);
     const top12 = [...prods].sort((a, b) => b.valorCusto - a.valorCusto).slice(0, 12);
     const gRow = totRow + 4;
     pb.set('A' + gRow, gRow, 'Auxiliar do grafico — nao apague', S({ size: 9, italic: true, color: 'AAAAAA' }));
@@ -583,36 +585,44 @@
     }});
     XLSX.utils.book_append_sheet(wb, ab.done(), 'Curva ABC');
 
-    /* ===== REPOSICAO ===== */
-    const rb = sheetBuilder('Reposicao');
-    titleBlock(rb, 'Sugestao de reposicao', 'Produtos no minimo ou zerados. Sugestao = (minimo x 2) + vendas dos ultimos 30 dias - saldo atual.');
-    headerRow(rb, 4, ['SKU', 'Produto', 'Fornecedor', 'Saldo atual', 'Minimo', 'Vendas 30d', 'Sugestao de compra', 'Custo estimado']);
-    const vend30map = new Map();
-    for (const m of vendas30) vend30map.set(m.produtoId, (vend30map.get(m.produtoId) || 0) + m.qtd);
-    const rep = cat.filter((p) => p.status !== 'ok').sort((a, b) => (a.saldo - a.minimo) - (b.saldo - b.minimo));
-    rep.forEach((p, i) => {
+    /* ===== COMPRAS ===== */
+    const rb = sheetBuilder('Compras');
+    titleBlock(rb, 'Plano de compras', 'Ponto = max(minimo, consumo/dia x prazo + seguranca). Sugestao repoe o alvo = max(minimo x 2, consumo/dia x (prazo + 30) + seguranca).');
+    headerRow(rb, 4, ['SKU', 'Produto', 'Fornecedor', 'Saldo', 'Consumo/dia', 'Prazo (dias)', 'Seguranca', 'Ponto de pedido', 'Sugestao', 'Custo estimado', 'Pedir ate', 'Entrega prevista', 'Status']);
+    const plano = E.planoCompras(state, 30);
+    const estiloStatus = {
+      ruptura: S({ border: 'hair', fill: C.zerado, color: C.red, bold: true, align: 'center' }),
+      comprar: S({ border: 'hair', fill: C.baixo, color: '8A5A00', bold: true, align: 'center' }),
+      atencao: S({ border: 'hair', fill: 'E9F1FD', color: '1F5FB8', align: 'center' }),
+      ok: S({ border: 'hair', fill: C.ok, color: C.brandDark, align: 'center' }),
+    };
+    const rotuloStatus = { ruptura: 'Ruptura', comprar: 'Comprar', atencao: 'Atencao', ok: 'OK' };
+    plano.forEach((p, i) => {
       const rr = 5 + i;
-      const v30 = vend30map.get(p.id) || 0;
-      const sug = Math.max(0, Math.ceil(p.minimo * 2 + v30 - p.saldo));
       rb.set('A' + rr, rr, p.sku, HAIR);
       rb.set('B' + rr, rr, p.nome, HAIR);
-      rb.set('C' + rr, rr, p.fornecedor, HAIR);
-      rb.set('D' + rr, rr, p.saldo, S({ border: 'hair', numFmt: FMT.int, bold: true, color: p.status === 'zerado' ? C.red : '8A5A00' }));
-      rb.set('E' + rr, rr, p.minimo, S({ border: 'hair', numFmt: FMT.int }));
-      rb.set('F' + rr, rr, v30, S({ border: 'hair', numFmt: FMT.int }));
-      rb.set('G' + rr, rr, sug, S({ border: 'hair', numFmt: FMT.int, bold: true, fill: C.brandSoft }));
-      rb.set('H' + rr, rr, E.round2(sug * p.custo), S({ border: 'hair', numFmt: FMT.money }));
+      rb.set('C' + rr, rr, p.fornecedor || '', HAIR);
+      rb.set('D' + rr, rr, p.saldo, S({ border: 'hair', numFmt: FMT.int, bold: true, color: p.saldo <= 0 ? C.red : C.ink }));
+      rb.set('E' + rr, rr, p.mediaDiaria, S({ border: 'hair', numFmt: '0.00' }));
+      rb.set('F' + rr, rr, p.leadTime, S({ border: 'hair', numFmt: FMT.int, align: 'center' }));
+      rb.set('G' + rr, rr, p.seguranca, S({ border: 'hair', numFmt: FMT.int }));
+      rb.set('H' + rr, rr, p.ponto, S({ border: 'hair', numFmt: FMT.int }));
+      rb.set('I' + rr, rr, p.comprar, S({ border: 'hair', numFmt: FMT.int, bold: true, fill: p.comprar ? C.brandSoft : C.white }));
+      rb.set('J' + rr, rr, p.custoCompra, S({ border: 'hair', numFmt: FMT.money }));
+      rb.set('K' + rr, rr, p.comprar ? p.pedirEm : '', S({ border: 'hair', numFmt: FMT.date, align: 'center' }));
+      rb.set('L' + rr, rr, p.comprar ? p.entregaEm : '', S({ border: 'hair', numFmt: FMT.date, align: 'center' }));
+      rb.set('M' + rr, rr, rotuloStatus[p.urgencia] || 'OK', estiloStatus[p.urgencia] || estiloStatus.ok);
     });
-    const rEnd = 5 + Math.max(rep.length, 1) - 1;
-    if (rep.length) {
+    const rEnd = 5 + Math.max(plano.length, 1) - 1;
+    if (plano.length) {
       const tr = rEnd + 1;
-      rb.set('F' + tr, tr, 'TOTAL', S({ bold: true, fill: C.gray, align: 'right' }));
-      rb.formula('G', tr, 'SUM(G5:G' + rEnd + ')', S({ bold: true, fill: C.gray, numFmt: FMT.int }));
-      rb.formula('H', tr, 'SUM(H5:H' + rEnd + ')', S({ bold: true, fill: C.gray, numFmt: FMT.money }));
+      rb.set('B' + tr, tr, 'TOTAL', S({ bold: true, fill: C.gray, align: 'right' }));
+      rb.formula('I', tr, 'SUM(I5:I' + rEnd + ')', S({ bold: true, fill: C.gray, numFmt: FMT.int }));
+      rb.formula('J', tr, 'SUM(J5:J' + rEnd + ')', S({ bold: true, fill: C.gray, numFmt: FMT.money }));
     }
-    rb.widths([12, 36, 18, 12, 11, 12, 18, 16]);
-    rb.autofilter('A4:H' + rEnd);
-    XLSX.utils.book_append_sheet(wb, rb.done(), 'Reposicao');
+    rb.widths([12, 36, 18, 11, 12, 11, 11, 13, 12, 15, 12, 14, 11]);
+    rb.autofilter('A4:M' + rEnd);
+    XLSX.utils.book_append_sheet(wb, rb.done(), 'Compras');
 
     /* ===== CATEGORIAS ===== */
     const cb = sheetBuilder('Categorias');
@@ -664,12 +674,12 @@
     const ib = sheetBuilder('Instrucoes');
     titleBlock(ib, 'Como usar esta planilha', empresa + ' — gerado pelo Controle de Estoque em ' + stamp + '.');
     const passos = [
-      ['1. Cadastro', 'A aba Produtos tem um produto por linha: SKU, Produto, Categoria, Unidade, Custo unit., Preco de venda, Estoque minimo e Fornecedor. Nao altere a coluna ID (O).'],
+      ['1. Cadastro', 'A aba Produtos tem um produto por linha: SKU, Produto, Categoria, Unidade, Custo unit., Preco de venda, Estoque minimo, Fornecedor, Prazo de entrega (Q) e Estoque de seguranca (R). Nao altere a coluna ID (O).'],
       ['2. Movimentacoes', 'Cada compra, venda ou contagem e uma linha na aba Movimentacoes. Entrada soma, Saida subtrai e Ajuste define o saldo contado. A coluna ID produto deve ser igual a coluna O da aba Produtos.'],
-      ['3. Estoque atual', 'O saldo = entradas - saidas + ajustes. O Dashboard, os graficos, a Curva ABC e a Sugeccao de reposicao se recalculam ao abrir o arquivo.'],
-      ['4. Importar de volta no app', 'Salve como .xlsx e use "Importar Excel" no Controle de Estoque. As abas Produtos e Movimentacoes sao reconhecidas; registros com o mesmo ID sao atualizados sem duplicar.'],
-      ['5. Graficos', 'Os graficos sao nativos do Excel (editaveis). Se as series nao aparecerem, clique com o botao direito no grafico > Atualizar dados.'],
-      ['6. Fotos', 'A coluna P da aba Produtos traz a foto do produto como imagem nativa do Excel (nao e formula nem link). As fotos ficam embutidas no arquivo: ele continua funcionando offline e pode ser enviado por e-mail.'],
+      ['3. Plano de compras', 'A aba Compras cruza o consumo medio dos ultimos 30 dias, o prazo do fornecedor e o estoque de seguranca. Ponto de pedido = max(minimo, consumo/dia x prazo + seguranca). A sugestao cobre o prazo + 30 dias.'],
+      ['4. Estoque e indicadores', 'O saldo = entradas - saidas + ajustes. Dashboard, graficos, Curva ABC e Alertas refletem os dados no momento em que a planilha foi gerada.'],
+      ['5. Importar de volta no app', 'Salve como .xlsx e use "Importar Excel" no app. As abas Produtos e Movimentacoes sao reconhecidas; registros com o mesmo ID sao atualizados sem duplicar.'],
+      ['6. Graficos e fotos', 'Os 10 graficos sao nativos do Excel (editaveis). A coluna P traz a foto do produto como imagem embutida, nao como formula ou link; o arquivo continua offline.'],
       ['7. Backup', 'Exporte uma copia por semana. O navegador guarda os dados localmente; sem backup, limpar os dados do navegador apaga tudo.'],
     ];
     passos.forEach((p, i) => {
@@ -677,7 +687,7 @@
       ib.set('A' + rr, rr, p[0], S({ bold: true, color: C.brandDark, size: 12 }));
       ib.set('A' + (rr + 1), rr + 1, p[1], S({ size: 10, wrap: true, valign: 'top', color: C.ink }));
       ib.merge('A' + (rr + 1), 'F' + (rr + 1));
-      ib.rowHeight(rr + 1, 32);
+      ib.rowHeight(rr + 1, 40);
     });
     ib.widths([16, 40, 18, 18, 18, 18]);
     XLSX.utils.book_append_sheet(wb, ib.done(), 'Instrucoes');

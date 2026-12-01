@@ -22,6 +22,7 @@
     dashboard: ['Painel geral', 'Visão consolidada do seu estoque'],
     produtos: ['Produtos', 'Cadastro, saldos e valores'],
     movimentacoes: ['Movimentações', 'Entradas, saídas e ajustes'],
+    compras: ['Plano de compras', 'O que comprar, quanto e quando'],
     relatorios: ['Relatórios & Excel', 'Análises e integração com planilhas'],
   };
 
@@ -35,6 +36,8 @@
     mTipo: '',
     mDe: '',
     mAte: '',
+    cBusca: '',
+    cStatus: 'falta',
     ordem: { chave: 'nome', dir: 1 },
     limiteMovs: 200,
   };
@@ -190,6 +193,7 @@
     if (state.view === 'dashboard') renderDashboard();
     else if (state.view === 'produtos') renderProdutos();
     else if (state.view === 'movimentacoes') renderMovs();
+    else if (state.view === 'compras') renderCompras();
     else renderRelatorios();
     atualizarRodape();
   }
@@ -198,7 +202,9 @@
     const r = E.resumo(state.db);
     if ($('#brandEmpresa')) $('#brandEmpresa').textContent = state.db.config.empresa || 'Minha Empresa';
     if ($('#navProdutos')) $('#navProdutos').textContent = String(r.produtos);
-    const alerta = r.baixo + r.zerado;
+    const compras = E.planoCompras(state.db, 30).filter((p) => p.comprar > 0).length;
+    if ($('#navCompras')) $('#navCompras').textContent = String(compras);
+    const alerta = compras;
     const box = $('#sideAlert');
     if (box) {
       box.hidden = alerta === 0;
@@ -293,6 +299,79 @@
       '<strong class="kpi-val">' + valor + '</strong><small class="kpi-sub">' + sub + '</small></div>';
   }
 
+  function brDataCurta(iso) {
+    if (!iso) return '—';
+    const [, m, d] = iso.split('-');
+    return d + '/' + m;
+  }
+
+  function compraPill(u) {
+    if (u === 'ruptura') return '<span class="pill red">Ruptura</span>';
+    if (u === 'comprar') return '<span class="pill amber">Comprar</span>';
+    if (u === 'atencao') return '<span class="pill blue">Atenção</span>';
+    return '<span class="pill green">OK</span>';
+  }
+
+  function renderCompras() {
+    const kpis = $('#kpisCompras');
+    const box = $('#tabelaCompras');
+    if (!kpis || !box) return;
+    const plano = E.planoCompras(state.db, 30);
+    const falta = plano.filter((p) => p.comprar > 0);
+    if (!state.db.produtos.length) {
+      kpis.innerHTML = '';
+      box.innerHTML = vazio('Nenhum produto cadastrado', 'Cadastre produtos para o plano calcular o que comprar e quando.');
+      return;
+    }
+    const rupturas = plano.filter((p) => p.urgencia === 'ruptura').length;
+    const valor = falta.reduce((a, p) => a + p.custoCompra, 0);
+    const coberturas = falta.filter((p) => p.diasCobertura != null).map((p) => p.diasCobertura);
+    const cobertura = coberturas.length ? Math.round(coberturas.reduce((a, b) => a + b, 0) / coberturas.length) : null;
+    const leads = plano.filter((p) => p.leadTime > 0).map((p) => p.leadTime);
+    const leadMedio = leads.length ? Math.round(leads.reduce((a, b) => a + b, 0) / leads.length) : 0;
+    kpis.innerHTML = [
+      kpiCard('Comprar agora', int(falta.length), int(rupturas) + ' em ruptura', '<span class="kpi-ico amber">!</span>'),
+      kpiCard('Valor do pedido', fmt(valor), 'a custo de reposição', '<span class="kpi-ico green">R$</span>'),
+      kpiCard('Cobertura crítica', cobertura == null ? '—' : cobertura + ' dias', 'média dos itens em falta', '<span class="kpi-ico blue">≈</span>'),
+      kpiCard('Prazo médio', leadMedio + ' dias', 'de entrega cadastrado', '<span class="kpi-ico violet">⏱</span>'),
+    ].join('');
+
+    const q = E.normalizeHeader(state.cBusca);
+    let lista = plano.slice();
+    if (state.cStatus === 'falta') lista = lista.filter((p) => p.comprar > 0);
+    else if (state.cStatus === 'ruptura') lista = lista.filter((p) => p.urgencia === 'ruptura');
+    else if (state.cStatus === 'atencao') lista = lista.filter((p) => p.urgencia === 'atencao');
+    if (q) lista = lista.filter((p) => E.normalizeHeader(p.nome + ' ' + p.sku + ' ' + p.fornecedor).includes(q));
+    if (!lista.length) {
+      box.innerHTML = vazio(falta.length ? 'Nada neste filtro' : 'Nenhuma compra necessária', falta.length ? 'Ajuste a busca ou o filtro de urgência.' : 'Todos os produtos estão acima do ponto de pedido.');
+      return;
+    }
+    box.innerHTML = '<table class="tbl tbl-buy"><thead><tr>' +
+      '<th>Produto</th>' +
+      '<th class="num">Saldo</th><th class="num col-cons">Consumo/dia</th><th class="num">Prazo</th>' +
+      '<th class="num col-ponto">Ponto</th><th class="num">Sugestão</th><th class="num">Custo</th>' +
+      '<th class="num col-date">Pedir até</th><th class="num col-date">Entrega</th><th>Status</th><th class="actions"></th></tr></thead><tbody>' +
+      lista.map((p) => {
+        const thumb = p.img
+          ? '<span class="prod-thumb"><img src="' + p.img + '" alt="" loading="lazy" decoding="async"></span>'
+          : '<span class="prod-thumb ph" aria-hidden="true">' + esc(iniciais(p.nome)) + '</span>';
+        const pedir = p.pedirEm ? (p.pedirEm === E.today() ? 'Hoje' : brDataCurta(p.pedirEm)) : '—';
+        return '<tr data-row="' + p.id + '">' +
+          '<td><div class="prod-cell">' + thumb + '<span class="prod-name"><b>' + esc(p.nome) + '</b><small class="sku">' + esc(p.sku || 'sem SKU') + (p.fornecedor ? ' · ' + esc(p.fornecedor) : '') + '</small></span></div></td>' +
+          '<td class="num strong ' + (p.saldo <= 0 ? 'neg' : '') + '">' + int(p.saldo) + ' <small class="unit">' + esc(p.unidade) + '</small></td>' +
+          '<td class="num col-cons">' + (p.mediaDiaria ? p.mediaDiaria.toFixed(2).replace('.', ',') : '0') + '</td>' +
+          '<td class="num">' + p.leadTime + ' d</td>' +
+          '<td class="num col-ponto">' + int(p.ponto) + '</td>' +
+          '<td class="num"><b>' + (p.comprar ? int(p.comprar) : '—') + '</b></td>' +
+          '<td class="num">' + (p.custoCompra ? fmt(p.custoCompra) : '—') + '</td>' +
+          '<td class="num col-date">' + pedir + '</td>' +
+          '<td class="num col-date">' + (p.entregaEm ? brDataCurta(p.entregaEm) : '—') + '</td>' +
+          '<td>' + compraPill(p.urgencia) + '</td>' +
+          '<td class="actions">' + (p.comprar ? '<button class="btn btn-outline btn-xs" data-buy="' + p.id + '" type="button">Comprar</button>' : '') + '</td>' +
+        '</tr>';
+      }).join('') + '</tbody></table>';
+  }
+
   function renderDashboard() {
     const k = A.kpis(state.db, 30);
     const kpis = $('#kpis');
@@ -310,9 +389,12 @@
     }
 
     const cobertura = k.saidas > 0 ? Math.round(k.unidades / (k.saidas / 30)) : null;
+    const plano = E.planoCompras(state.db, 30);
+    const compras = plano.filter((p) => p.comprar > 0);
+    const rupturas = compras.filter((p) => p.urgencia === 'ruptura').length;
     kpis.innerHTML = [
       kpiCard('Capital em estoque', fmt2(k.valorCusto), int(k.unidades) + ' un. em ' + int(k.produtos) + (k.produtos === 1 ? ' produto' : ' produtos'), '<span class="kpi-ico green">Σ</span>'),
-      kpiCard('Alertas de reposição', int(k.alertas), int(k.zerado) + (k.zerado === 1 ? ' zerado' : ' zerados') + ' · ' + int(k.baixo) + ' no mínimo', '<span class="kpi-ico ' + (k.alertas ? 'amber' : 'green') + '">!</span>'),
+      kpiCard('Compras necessárias', int(compras.length), compras.length ? int(rupturas) + ' em ruptura · ' + int(compras.length - rupturas) + ' abaixo do ponto' : 'tudo acima do ponto de pedido', '<span class="kpi-ico ' + (compras.length ? 'amber' : 'green') + '">!</span>'),
       kpiCard('Saídas (30 dias)', int(k.saidas) + ' un.', 'Entradas: ' + int(k.entradas) + ' un.', '<span class="kpi-ico blue">↓</span>'),
       kpiCard('Cobertura estimada', cobertura == null ? '—' : cobertura + ' dias', 'Receita 90d: ' + fmt(k.receita90), '<span class="kpi-ico violet">≈</span>'),
     ].join('');
@@ -350,9 +432,9 @@
     });
     chartFoot($('#chCapital'), '<span>Capital total em estoque</span><b>' + fmt2(k.valorCusto) + '</b>');
 
-    const alertas = cat.filter((p) => p.status !== 'ok').sort((a, b) => a.saldo - b.saldo).slice(0, 6);
+    const alertas = compras.slice(0, 6);
     $('#miniAlertas').innerHTML = alertas.length ? tabelaAlertas(alertas, false) :
-      '<div class="empty ok"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg><strong>Tudo em ordem</strong>Todos os produtos estão acima do estoque mínimo.</div>';
+      '<div class="empty ok"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg><strong>Tudo em ordem</strong>Nenhum produto precisa de compra agora.</div>';
   }
 
   function chartFoot(host, html) {
@@ -391,7 +473,7 @@
 
   function tabelaAlertas(lista, completo) {
     const linhas = lista.map((p) => {
-      const sugestao = Math.max(p.minimo * 2 - p.saldo, p.minimo - p.saldo, 1);
+      const sugestao = p.comprar != null ? p.comprar : Math.max(p.minimo * 2 - p.saldo, p.minimo - p.saldo, 1);
       const cobertura = p.status === 'zerado' ? '<span class="pill red">Zerado</span>' : '<span class="pill amber">Baixo</span>';
       return '<tr data-row="' + p.id + '">' +
         '<td><span class="prod-name"><b>' + esc(p.nome) + '</b><small class="sku">' + esc(p.sku) + '</small></span></td>' +
@@ -400,7 +482,7 @@
         '<td class="num muted">' + int(p.minimo) + '</td>' +
         '<td class="num">' + int(Math.ceil(sugestao)) + ' ' + esc(p.unidade) + '</td>' +
         (completo ? '<td class="num">' + fmt(Math.ceil(sugestao) * p.custo) + '</td><td>' + cobertura + '</td>' : '') +
-        '<td class="actions"><button class="btn btn-outline btn-xs" data-mov="' + p.id + '" data-mov-tipo="entrada" type="button">Repor</button></td>' +
+        '<td class="actions"><button class="btn btn-outline btn-xs" data-buy="' + p.id + '" type="button">Repor</button></td>' +
       '</tr>';
     }).join('');
     return '<table class="tbl"><thead><tr><th>Produto</th><th>Fornecedor</th><th class="num">Saldo</th><th class="num">Mínimo</th><th class="num">Sugestão</th>' +
@@ -586,7 +668,7 @@
   }
 
   function formProduto(p) {
-    const prod = p || { sku: '', nome: '', categoria: 'Geral', unidade: 'UN', custo: 0, preco: 0, minimo: 0, fornecedor: '', local: '', obs: '', img: '' };
+    const prod = p || { sku: '', nome: '', categoria: 'Geral', unidade: 'UN', custo: 0, preco: 0, minimo: 0, leadTime: 7, seguranca: 0, fornecedor: '', local: '', obs: '', img: '' };
     const cats = [...new Set(state.db.produtos.map((x) => x.categoria))].sort((a, b) => a.localeCompare(b));
     const previa = prod.img ? '<img src="' + prod.img + '" alt="Prévia da foto do produto">' : '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-4.5-4.5L6 21"/></svg>';
     return '<div class="form-grid">' +
@@ -607,6 +689,8 @@
       campo('custo', 'Preço de custo (R$)', prod.custo || '', { inputmode: 'decimal', placeholder: '0,00' }) +
       campo('preco', 'Preço de venda (R$)', prod.preco || '', { inputmode: 'decimal', placeholder: '0,00' }) +
       campo('minimo', 'Estoque mínimo', prod.minimo || '', { inputmode: 'decimal', placeholder: '0', hint: '(alerta)' }) +
+      campo('leadTime', 'Prazo de entrega (dias)', prod.leadTime == null ? 7 : prod.leadTime, { inputmode: 'numeric', placeholder: '7', hint: '(fornecedor)' }) +
+      campo('seguranca', 'Estoque de segurança', prod.seguranca || '', { inputmode: 'decimal', placeholder: '0', hint: '(un.)' }) +
       (p ? '' : campo('estoqueInicial', 'Estoque inicial', '', { inputmode: 'decimal', placeholder: '0', hint: '(gera entrada)' })) +
       campo('local', 'Localização', prod.local, { maxlength: 40, placeholder: 'Ex.: Prateleira A3' }) +
       '<div class="field full"><label>Observações</label><textarea name="obs" rows="2" maxlength="500">' + esc(prod.obs || '') + '</textarea></div>' +
@@ -658,6 +742,8 @@
         custo: E.round2(E.num(v.custo)),
         preco: E.round2(E.num(v.preco)),
         minimo: E.round3(E.num(v.minimo)),
+        leadTime: Math.min(365, Math.max(0, Math.round(E.num(v.leadTime)))),
+        seguranca: Math.max(0, E.round3(E.num(v.seguranca))),
         fornecedor: v.fornecedor || '',
         local: v.local || '',
         obs: v.obs || '',
@@ -694,7 +780,7 @@
     return cat.map((p) => '<option value="' + p.id + '"' + (p.id === selecionado ? ' selected' : '') + '>' + esc(p.nome) + ' — ' + int(p.saldo) + ' ' + esc(p.unidade) + '</option>').join('');
   }
 
-  function abrirMov(produtoId, tipoInicial) {
+  function abrirMov(produtoId, tipoInicial, prefill) {
     if (!state.db.produtos.length) { toast('Cadastre um produto primeiro', 'Sem produtos não é possível movimentar estoque.', 'warn'); return; }
     const tipo = tipoInicial || 'entrada';
     const corpo = '<div class="form-grid">' +
@@ -724,6 +810,11 @@
     const preco = m.el.querySelector('[name=preco]');
     const motivo = m.el.querySelector('[name=motivo]');
     const hint = m.el.querySelector('#movHint');
+    if (prefill) {
+      if (prefill.qtd != null) qtd.value = String(prefill.qtd);
+      if (prefill.custo != null) custo.value = Number(prefill.custo).toFixed(2).replace('.', ',');
+      if (prefill.motivo) motivo.value = prefill.motivo;
+    }
 
     const produtoAtual = () => E.catalogo(state.db).find((p) => p.id === sel.value);
     const atualizarHint = () => {
@@ -804,6 +895,7 @@
     if (!drawer) return;
     const movs = state.db.movimentacoes.filter((m) => m.produtoId === id).sort((a, b) => (b.data || '').localeCompare(a.data || '') || (b.criadoEm || '').localeCompare(a.criadoEm || ''));
     const prev = A.previsao(state.db, 30).find((x) => x.id === id);
+    const plano = E.planoCompras(state.db, 30).find((x) => x.id === id) || {};
     const st = p.status === 'zerado' ? '<span class="pill red">Zerado</span>' : p.status === 'baixo' ? '<span class="pill amber">Estoque baixo</span>' : '<span class="pill green">Em ordem</span>';
 
     drawer.innerHTML = '<div class="dr-h"><div><h2>' + esc(p.nome) + '</h2><p>' + esc(p.sku || 'sem SKU') + ' · ' + esc(p.categoria) + ' ' + st + '</p></div>' +
@@ -819,11 +911,18 @@
       '<div><span>Valor a venda</span><b>' + fmt2(p.valorVenda) + '</b></div>' +
       '<div><span>Consumo/dia (30d)</span><b>' + (prev && prev.mediaDiaria ? prev.mediaDiaria.toFixed(2).replace('.', ',') : '0') + '</b></div>' +
       '<div><span>Cobertura</span><b>' + (prev && prev.diasRestantes != null ? prev.diasRestantes + ' dias' : '—') + '</b></div>' +
+      '<div><span>Ponto de pedido</span><b>' + (plano.ponto != null ? int(plano.ponto) : '—') + '</b></div>' +
+      '<div><span>Sugestão de compra</span><b>' + (plano.comprar ? int(plano.comprar) + ' ' + esc(p.unidade) : '—') + '</b></div>' +
       '</div>' +
+      (plano.comprar ? '<div class="dr-buy"><div><span>Compra sugerida</span><b>' + int(plano.comprar) + ' ' + esc(p.unidade) + ' · ' + fmt(plano.custoCompra) + '</b>' +
+        '<small>Pedir ' + (plano.pedirEm === E.today() ? 'hoje' : brData(plano.pedirEm)) + ' · entrega prevista ' + brData(plano.entregaEm) + '</small></div>' +
+        '<button class="btn btn-primary btn-sm" data-dr-buy type="button">Registrar compra</button></div>' : '') +
       '<dl class="dr-info">' +
       '<div><dt>Fornecedor</dt><dd>' + esc(p.fornecedor || '—') + '</dd></div>' +
       '<div><dt>Localização</dt><dd>' + esc(p.local || '—') + '</dd></div>' +
       '<div><dt>Última movimentação</dt><dd>' + brData(p.ultimaMov) + '</dd></div>' +
+      '<div><dt>Prazo de entrega</dt><dd>' + (p.leadTime != null ? p.leadTime + ' dias' : '—') + '</dd></div>' +
+      '<div><dt>Estoque de segurança</dt><dd>' + int(p.seguranca || 0) + ' ' + esc(p.unidade) + '</dd></div>' +
       '<div><dt>Cadastrado em</dt><dd>' + brData(p.criadoEm) + '</dd></div>' +
       (p.obs ? '<div class="full"><dt>Observações</dt><dd>' + esc(p.obs) + '</dd></div>' : '') +
       '</dl>' +
@@ -851,6 +950,7 @@
       if (t.hasAttribute('data-dr-close')) fecharDrawer();
       else if (t.hasAttribute('data-dr-edit')) abrirProduto(id);
       else if (t.dataset.drMov) abrirMov(id, t.dataset.drMov);
+      else if (t.hasAttribute('data-dr-buy')) abrirMov(id, 'entrada', { qtd: plano.comprar, custo: p.custo, motivo: 'Compra' });
       else if (t.hasAttribute('data-dr-del')) excluirProduto(id);
     };
   }
@@ -912,9 +1012,9 @@
   function exportarCsv() {
     const lista = produtosFiltrados();
     if (!lista.length) { toast('Nada para exportar', 'Ajuste os filtros e tente novamente.', 'warn'); return; }
-    const cab = ['SKU', 'Produto', 'Categoria', 'Unidade', 'Custo', 'Venda', 'Saldo', 'Minimo', 'Valor em estoque', 'Status', 'Fornecedor'];
+    const cab = ['SKU', 'Produto', 'Categoria', 'Unidade', 'Custo', 'Venda', 'Saldo', 'Minimo', 'Valor em estoque', 'Status', 'Fornecedor', 'Prazo (dias)', 'Seguranca'];
     const n = (v) => String(E.round2(v)).replace('.', ',');
-    const linhas = lista.map((p) => [p.sku, p.nome, p.categoria, p.unidade, n(p.custo), n(p.preco), n(p.saldo), n(p.minimo), n(p.valorCusto), p.status, p.fornecedor]
+    const linhas = lista.map((p) => [p.sku, p.nome, p.categoria, p.unidade, n(p.custo), n(p.preco), n(p.saldo), n(p.minimo), n(p.valorCusto), p.status, p.fornecedor, p.leadTime, n(p.seguranca)]
       .map((c) => '"' + String(c == null ? '' : c).replace(/"/g, '""') + '"').join(';'));
     const csv = '\uFEFF' + [cab.join(';')].concat(linhas).join('\r\n');
     window.ExcelExport.downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), 'Produtos_' + E.fileStamp() + '.csv');
@@ -923,7 +1023,7 @@
 
   /* ================= exportar Excel ================= */
   async function exportar() {
-    const botoes = ['#btnExport', '#btnExportHero'].map((s) => $(s)).filter(Boolean);
+    const botoes = ['#btnExport', '#btnExportHero', '#btnComprasExcel'].map((s) => $(s)).filter(Boolean);
     botoes.forEach((b) => { b.disabled = true; b.dataset.txt = b.innerHTML; b.innerHTML = 'Gerando planilha...'; });
     try {
       await window.ExcelExport.downloadXlsx(state.db);
@@ -948,6 +1048,8 @@
     ['preco', 'Preço de venda'],
     ['estoque', 'Estoque'],
     ['minimo', 'Estoque mínimo'],
+    ['leadTime', 'Prazo de entrega (dias)'],
+    ['seguranca', 'Estoque de segurança'],
     ['fornecedor', 'Fornecedor'],
     ['local', 'Localização'],
     ['obs', 'Observações'],
@@ -1154,13 +1256,20 @@
       const edit = e.target.closest('[data-edit]');
       if (edit) { abrirProduto(edit.dataset.edit); return; }
 
+      const buy = e.target.closest('[data-buy]');
+      if (buy) {
+        const p = E.planoCompras(state.db, 30).find((x) => x.id === buy.dataset.buy);
+        if (p && p.comprar) abrirMov(p.id, 'entrada', { qtd: p.comprar, custo: p.custo, motivo: 'Compra' });
+        return;
+      }
+
       const mov = e.target.closest('[data-mov]');
       if (mov) { abrirMov(mov.dataset.mov, mov.dataset.movTipo || 'saida'); return; }
 
       const delmov = e.target.closest('[data-delmov]');
       if (delmov) { excluirMov(delmov.dataset.delmov); return; }
 
-      if (e.target.closest('[data-action=go-alertas]')) { go('relatorios'); return; }
+      if (e.target.closest('[data-action=go-alertas]')) { go('compras'); return; }
       if (e.target.closest('#btnCsv')) { exportarCsv(); return; }
       if (e.target.closest('#btnMaisMovs')) { state.limiteMovs += 200; renderMovs(); return; }
 
@@ -1174,6 +1283,9 @@
     on('#btnImportHero', 'click', () => abrirImport());
     on('#btnExport', 'click', exportar);
     on('#btnExportHero', 'click', exportar);
+    on('#btnComprasExcel', 'click', exportar);
+    on('#cBusca', 'input', (e) => { state.cBusca = e.target.value; renderCompras(); });
+    on('#cStatus', 'change', (e) => { state.cStatus = e.target.value; renderCompras(); });
     on('#btnNovaMov', 'click', () => abrirMov());
     on('#btnNovaMov2', 'click', () => abrirMov());
     on('#btnNovoProduto', 'click', () => abrirProduto());

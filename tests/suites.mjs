@@ -180,6 +180,82 @@ export const suites = [
     });
   }),
 
+  suite('compras · ponto de pedido e sugestão', ({ t, E, espera }) => {
+    const montar = (produtos, movs) => E.normalizeState({ produtos, movimentacoes: movs || [] });
+
+    t('normaliza prazo padrão e limites de segurança', () => {
+      const st = montar([
+        P1('p1', 'Sem prazo'),
+        P1('p2', 'Prazo inválido', { leadTime: -3, seguranca: -1 }),
+        P1('p3', 'Prazo gigante', { leadTime: 999, seguranca: 50 }),
+      ]);
+      espera.igual(st.produtos[0].leadTime, 7, 'padrão de 7 dias');
+      espera.igual(st.produtos[0].seguranca, 0, 'segurança padrão');
+      espera.igual(st.produtos[1].leadTime, 0, 'prazo negativo vira zero');
+      espera.igual(st.produtos[1].seguranca, 0, 'segurança negativa vira zero');
+      espera.igual(st.produtos[2].leadTime, 365, 'prazo limitado a 365');
+      espera.igual(st.produtos[2].seguranca, 50, 'segurança preservada');
+    });
+
+    t('sem vendas: repõe o dobro do mínimo e marca ruptura', () => {
+      const st = montar([P1('cabo', 'Cabo HDMI', { minimo: 100, leadTime: 7, seguranca: 20, custo: 9.9 })]);
+      const p = E.planoCompras(st, 30).find((x) => x.id === 'cabo');
+      espera.igual(p.mediaDiaria, 0, 'sem consumo');
+      espera.igual(p.ponto, 100, 'ponto = mínimo');
+      espera.igual(p.alvo, 200, 'alvo = mínimo x 2');
+      espera.igual(p.comprar, 200, 'sugestão de 200');
+      espera.igual(p.custoCompra, 1980, 'custo da compra');
+      espera.igual(p.urgencia, 'ruptura', 'saldo zero');
+      espera.igual(p.pedirEm, E.today(), 'pedir hoje');
+      espera.igual(p.entregaEm, E.somarDiasISO(E.today(), 7), 'entrega em 7 dias');
+    });
+
+    t('com vendas: ponto cobre prazo e segurança', () => {
+      const st = montar(
+        [P1('p1', 'Giro alto', { minimo: 10, leadTime: 10, seguranca: 5, custo: 2 })],
+        [
+          { produtoId: 'p1', tipo: 'entrada', qtd: 330, data: E.today() },
+          { produtoId: 'p1', tipo: 'saida', qtd: 300, data: E.today() },
+        ],
+      );
+      const p = E.planoCompras(st, 30).find((x) => x.id === 'p1');
+      espera.igual(p.saldo, 30, 'saldo');
+      espera.igual(p.mediaDiaria, 10, 'consumo diário');
+      espera.igual(p.ponto, 105, '10 x 10 + 5');
+      espera.igual(p.alvo, 405, '10 x 40 + 5');
+      espera.igual(p.comprar, 375, '405 - 30');
+      espera.igual(p.custoCompra, 750, '375 x 2');
+      espera.igual(p.urgencia, 'comprar', 'abaixo do ponto com saldo');
+    });
+
+    t('acima do ponto: não compra e agenda a próxima decisão', () => {
+      const st = montar(
+        [P1('p1', 'Tranquilo', { minimo: 10, leadTime: 7, seguranca: 5 })],
+        [{ produtoId: 'p1', tipo: 'entrada', qtd: 50, data: E.today() }],
+      );
+      const p = E.planoCompras(st, 30).find((x) => x.id === 'p1');
+      espera.igual(p.comprar, 0, 'sem compra');
+      espera.igual(p.urgencia, 'ok', 'em ordem');
+      espera.igual(p.pedirEm, '', 'sem data de pedido');
+      espera.igual(p.entregaEm, '', 'sem entrega');
+    });
+
+    t('faixa de atenção fica entre o ponto e 20% acima', () => {
+      const st = montar(
+        [P1('p1', 'Atenção', { minimo: 10, leadTime: 7, seguranca: 5 })],
+        [{ produtoId: 'p1', tipo: 'entrada', qtd: 11, data: E.today() }],
+      );
+      const p = E.planoCompras(st, 30).find((x) => x.id === 'p1');
+      espera.igual(p.comprar, 0, 'ainda não compra');
+      espera.igual(p.urgencia, 'atencao', 'monitorar');
+    });
+
+    t('somarDiasISO atravessa mês e ano', () => {
+      espera.igual(E.somarDiasISO('2026-12-28', 7), '2027-01-04', 'virada de ano');
+      espera.igual(E.somarDiasISO('2026-03-01', -1), '2026-02-28', 'volta de mês');
+    });
+  }),
+
   suite('import', ({ ctx, t, E, I, espera }) => {
     const csv = 'SKU;Produto;Categoria;Unidade;Custo;Preço de venda;Estoque;Estoque mínimo;Fornecedor\n' +
       'A-1;Produto A;Geral;UN;10,50;20,00;5;2;Fornecedor X\n' +
@@ -223,6 +299,17 @@ export const suites = [
       const prod = res.state.produtos[0];
       espera.igual(prod.local, 'Corredor 3', 'local importado');
       espera.igual(prod.obs, 'Chega na terça', 'observação importada');
+    });
+
+    t('importa prazo de entrega e estoque de segurança', () => {
+      const c = 'SKU;Produto;Prazo (dias);Segurança\nX-1;Produto X;12;5';
+      const st = E.normalizeState({ produtos: [], movimentacoes: [] });
+      const pv = I.preview(st, I.parse(c, 'x.csv'));
+      espera.igual(pv.itens[0].leadTime, 12, 'prazo lido');
+      espera.igual(pv.itens[0].seguranca, 5, 'segurança lida');
+      const res = I.apply(st, pv, { modo: 'merge' });
+      espera.igual(res.state.produtos[0].leadTime, 12, 'prazo aplicado');
+      espera.igual(res.state.produtos[0].seguranca, 5, 'segurança aplicada');
     });
 
     t('importação preserva a foto já cadastrada', () => {
